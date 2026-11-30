@@ -2,6 +2,7 @@ import type { Router as ExpressRouter } from "express";
 import { Router } from "express";
 import { AuthRoutes } from "../modules/auth/auth.routes";
 import { BrandRoutes } from "../modules/brand/brand.routes";
+import { CartRoutes } from "../modules/cart/cart.routes";
 import { CategoryRoutes } from "../modules/categories/categories.routes";
 import { ProductRoutes } from "../modules/product/product.routes";
 
@@ -23,6 +24,10 @@ const moduleRoutes = [
     {
         path: "/product",
         route: ProductRoutes,
+    },
+    {
+        path: "/cart",
+        route: CartRoutes,
     },
 ];
 
