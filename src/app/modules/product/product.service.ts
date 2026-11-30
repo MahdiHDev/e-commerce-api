@@ -668,281 +668,6 @@ const createProduct = async (
     }
 };
 
-// const updateProduct = async (
-//   productId: string,
-//   payload: UpdateProductPayload,
-//   files: Record<string, UploadFile[]> = {},
-// ) => {
-//   const uploadedPublicIds: string[] = [];
-
-//   try {
-//     // ------------------------------------------
-//     // 1. Find the product
-//     // ------------------------------------------
-
-//     const product = await prisma.product.findFirst({
-//       where: { id: productId, isDeleted: false },
-//       select: {
-//         id: true,
-//         slug: true,
-//         imageAttribute: true,
-//         variants: {
-//           where: { isDeleted: false },
-//           select: {
-//             id: true,
-//             sku: true,
-//             price: true,
-//             compareAtPrice: true,
-//             attributes: true,
-//           },
-//         },
-//       },
-//     });
-
-//     if (!product) throw new AppError(404, "Product not found");
-
-//     const { generalFiles, groupedFiles } = splitImageFiles(files);
-//     const variantUpdates = payload.variants ?? [];
-//     const hasFiles = generalFiles.length > 0 || groupedFiles.length > 0;
-
-//     const hasFieldUpdates = (
-//       [
-//         "name",
-//         "slug",
-//         "description",
-//         "categoryId",
-//         "brandId",
-//         "status",
-//       ] as const
-//     ).some((key) => payload[key] !== undefined);
-
-//     if (!hasFieldUpdates && variantUpdates.length === 0 && !hasFiles) {
-//       throw new AppError(400, "Nothing to update.");
-//     }
-
-//     // ------------------------------------------
-//     // 2. Slug (only checked when it actually changes)
-//     // ------------------------------------------
-
-//     let formattedSlug: string | undefined;
-
-//     if (payload.slug !== undefined) {
-//       formattedSlug = payload.slug.trim().toLowerCase().replace(/\s+/g, "-");
-
-//       if (formattedSlug !== product.slug) {
-//         const taken = await prisma.product.findFirst({
-//           where: { slug: formattedSlug, id: { not: productId } },
-//         });
-
-//         if (taken) {
-//           throw new AppError(
-//             409,
-//             taken.isDeleted
-//               ? "A deleted product with this slug already exists. Please restore it instead."
-//               : "A product with this slug already exists.",
-//           );
-//         }
-//       }
-//     }
-
-//     // ------------------------------------------
-//     // 3. Category + brand (brandId: null removes the brand)
-//     // ------------------------------------------
-
-//     if (payload.categoryId !== undefined) {
-//       const category = await prisma.category.findFirst({
-//         where: { id: payload.categoryId, isDeleted: false },
-//       });
-//       if (!category) throw new AppError(404, "Category not found");
-//     }
-
-//     if (payload.brandId) {
-//       const brand = await prisma.brand.findFirst({
-//         where: { id: payload.brandId, isDeleted: false },
-//       });
-//       if (!brand) throw new AppError(404, "Brand not found");
-//     }
-
-//     // ------------------------------------------
-//     // 4. Variant updates (matched by SKU)
-//     // ------------------------------------------
-
-//     const variantBySku = new Map<string, (typeof product.variants)[number]>(
-//       product.variants.map((v) => [v.sku, v] as const),
-//     );
-//     const seenSkus = new Set<string>();
-
-//     for (const update of variantUpdates) {
-//       if (seenSkus.has(update.sku)) {
-//         throw new AppError(
-//           409,
-//           `SKU "${update.sku}" appears twice in the request.`,
-//         );
-//       }
-//       seenSkus.add(update.sku);
-
-//       const current = variantBySku.get(update.sku);
-//       if (!current) {
-//         throw new AppError(
-//           404,
-//           `Variant with SKU "${update.sku}" not found on this product.`,
-//         );
-//       }
-
-//       // check the final values, not just the ones that were sent
-//       const nextPrice = update.price ?? Number(current.price);
-//       const nextCompare =
-//         update.compareAtPrice !== undefined
-//           ? update.compareAtPrice
-//           : current.compareAtPrice === null
-//             ? null
-//             : Number(current.compareAtPrice);
-
-//       if (nextCompare !== null && nextCompare < nextPrice) {
-//         throw new AppError(
-//           400,
-//           `Variant "${update.sku}": compare at price must not be lower than the price.`,
-//         );
-//       }
-//     }
-
-//     // ------------------------------------------
-//     // 5. New image files: groups must be existing values of the image attribute
-//     // ------------------------------------------
-
-//     const { imageAttribute } = product;
-
-//     if (groupedFiles.length > 0) {
-//       if (!imageAttribute) {
-//         throw new AppError(
-//           400,
-//           "This product shares one gallery across all variants. Upload to productImages instead.",
-//         );
-//       }
-
-//       const validValues = new Set(
-//         product.variants.map(
-//           (v) => toAttrs(v.attributes)[imageAttribute] ?? "",
-//         ),
-//       );
-
-//       for (const { group } of groupedFiles) {
-//         if (!validValues.has(group)) {
-//           throw new AppError(
-//             400,
-//             `"${group}" is not a ${imageAttribute} of this product. Existing: ${[...validValues].join(", ")}.`,
-//           );
-//         }
-//       }
-//     }
-
-//     // ------------------------------------------
-//     // 6. Upload new images (after all validation passed)
-//     // ------------------------------------------
-
-//     let imageRows: ImageRow[] = [];
-
-//     if (hasFiles) {
-//       const last = await prisma.productImage.aggregate({
-//         where: { productId, isDeleted: false },
-//         _max: { position: true },
-//       });
-//       const startPosition = (last._max.position ?? -1) + 1;
-
-//       const jobs: UploadJob[] = [
-//         ...generalFiles.map((file) => ({
-//           file,
-//           folder: CloudinaryFolders.product.productImage,
-//           groupValue: null,
-//         })),
-//         ...groupedFiles.flatMap(({ group, files: groupFiles }) =>
-//           groupFiles.map((file) => ({
-//             file,
-//             folder: CloudinaryFolders.product.variantImage,
-//             groupValue: group,
-//           })),
-//         ),
-//       ];
-
-//       imageRows = await uploadImageJobs(jobs, startPosition, uploadedPublicIds);
-//     }
-
-//     // ------------------------------------------
-//     // 7. Save everything in one transaction
-//     // ------------------------------------------
-
-//     return await prisma.$transaction(async (tx) => {
-//       await tx.product.update({
-//         where: { id: productId },
-//         data: {
-//           ...(payload.name !== undefined && {
-//             name: payload.name.trim(),
-//           }),
-//           ...(formattedSlug !== undefined && { slug: formattedSlug }),
-//           ...(payload.description !== undefined && {
-//             description: payload.description.trim(),
-//           }),
-//           ...(payload.categoryId !== undefined && {
-//             categoryId: payload.categoryId,
-//           }),
-//           ...(payload.brandId !== undefined && {
-//             brandId: payload.brandId,
-//           }),
-//           ...(payload.status !== undefined && {
-//             status: payload.status,
-//           }),
-//         },
-//       });
-
-//       for (const update of variantUpdates) {
-//         await tx.productVariant.update({
-//           where: { id: variantBySku.get(update.sku)!.id },
-//           data: {
-//             ...(update.price !== undefined && {
-//               price: update.price,
-//             }),
-//             ...(update.compareAtPrice !== undefined && {
-//               compareAtPrice: update.compareAtPrice,
-//             }),
-//             ...(update.stockQuantity !== undefined && {
-//               stockQuantity: update.stockQuantity,
-//             }),
-//           },
-//         });
-//       }
-
-//       if (imageRows.length > 0) {
-//         await tx.productImage.createMany({
-//           data: imageRows.map((row) => ({ ...row, productId })),
-//         });
-//       }
-
-//       return tx.product.findUniqueOrThrow({
-//         where: { id: productId },
-//         include: {
-//           images: {
-//             where: { isDeleted: false },
-//             orderBy: { position: "asc" },
-//           },
-//           variants: {
-//             where: { isDeleted: false },
-//             orderBy: { position: "asc" },
-//           },
-//           brand: true,
-//           category: true,
-//         },
-//       });
-//     });
-//   } catch (error) {
-//     // allSettled: one failed delete must not hide the original error
-//     await Promise.allSettled(
-//       uploadedPublicIds.map((publicId) => CloudinaryService.delete(publicId)),
-//     );
-
-//     throw error;
-//   }
-// };
-
 const updateProduct = async (
     productId: string,
     payload: UpdateProductPayload,
@@ -1473,9 +1198,202 @@ const updateProduct = async (
     }
 };
 
+const deleteProduct = async (productId: string) => {
+    // ------------------------------------------
+    // 1. Find the product
+    // ------------------------------------------
+
+    const product = await prisma.product.findUnique({
+        where: { id: productId },
+        select: { id: true, isDeleted: true },
+    });
+
+    if (!product) {
+        throw new AppError(404, "Product not found.");
+    }
+
+    if (product.isDeleted) {
+        throw new AppError(409, "Product is already deleted.");
+    }
+
+    // ------------------------------------------
+    // 2. Soft delete everything in one transaction
+    // ------------------------------------------
+
+    const now = new Date();
+
+    await prisma.$transaction(
+        async (tx) => {
+            // Product itself
+            await tx.product.update({
+                where: { id: productId },
+                data: {
+                    isDeleted: true,
+                    deletedAt: now,
+                    status: "ARCHIVED",
+                },
+            });
+
+            // Variants
+            await tx.productVariant.updateMany({
+                where: { productId, isDeleted: false },
+                data: { isDeleted: true, deletedAt: now },
+            });
+
+            // Images (kept on Cloudinary so the product can be restored)
+            await tx.productImage.updateMany({
+                where: { productId, isDeleted: false },
+                data: { isDeleted: true, deletedAt: now },
+            });
+
+            // Remove from every user's cart. Carts are ephemeral, so a hard
+            // delete also avoids @@unique([cartId, variantId]) conflicts later.
+            await tx.cartItem.deleteMany({
+                where: { variant: { productId } },
+            });
+
+            // Collection links
+            await tx.productCollection.deleteMany({
+                where: { productId },
+            });
+        },
+        {
+            maxWait: 5000,
+            timeout: 10000,
+        },
+    );
+
+    return { id: productId, deletedAt: now };
+};
+
+const restoreProduct = async (productId: string) => {
+    // ------------------------------------------
+    // 1. Find the product
+    // ------------------------------------------
+
+    const product = await prisma.product.findUnique({
+        where: { id: productId },
+        select: {
+            id: true,
+            isDeleted: true,
+            deletedAt: true,
+            categoryId: true,
+            brandId: true,
+        },
+    });
+
+    if (!product) {
+        throw new AppError(404, "Product not found.");
+    }
+
+    if (!product.isDeleted) {
+        throw new AppError(409, "Product is not deleted.");
+    }
+
+    // ------------------------------------------
+    // 2. Make sure the category and brand still exist
+    // ------------------------------------------
+
+    const category = await prisma.category.findFirst({
+        where: { id: product.categoryId, isDeleted: false },
+        select: { id: true },
+    });
+
+    if (!category) {
+        throw new AppError(
+            409,
+            "The product's category is deleted. Restore the category or move the product to another one first.",
+        );
+    }
+
+    if (product.brandId) {
+        const brand = await prisma.brand.findFirst({
+            where: { id: product.brandId, isDeleted: false },
+            select: { id: true },
+        });
+
+        if (!brand) {
+            throw new AppError(
+                409,
+                "The product's brand is deleted. Restore the brand first.",
+            );
+        }
+    }
+
+    // ------------------------------------------
+    // 3. Restore everything in one transaction
+    // ------------------------------------------
+
+    // deleteProduct used one timestamp for the product, its variants and its
+    // images. Matching on it restores only what that delete removed, not
+    // variants or images that were deleted separately before.
+    const deletedAt = product.deletedAt;
+
+    await prisma.$transaction(
+        async (tx) => {
+            await tx.product.update({
+                where: { id: productId },
+                data: {
+                    isDeleted: false,
+                    deletedAt: null,
+                    status: "DRAFT",
+                },
+            });
+
+            await tx.productVariant.updateMany({
+                where: { productId, isDeleted: true, deletedAt },
+                data: { isDeleted: false, deletedAt: null },
+            });
+
+            await tx.productImage.updateMany({
+                where: { productId, isDeleted: true, deletedAt },
+                data: { isDeleted: false, deletedAt: null },
+            });
+        },
+        {
+            maxWait: 5000,
+            timeout: 10000,
+        },
+    );
+
+    // ------------------------------------------
+    // 4. Return the restored product
+    // ------------------------------------------
+
+    return prisma.product.findUniqueOrThrow({
+        where: { id: productId },
+        include: {
+            images: {
+                where: { isDeleted: false },
+                orderBy: { position: "asc" },
+            },
+            productOptions: {
+                include: { values: true },
+            },
+            variants: {
+                where: { isDeleted: false },
+                orderBy: { position: "asc" },
+                include: {
+                    optionValues: {
+                        include: {
+                            optionValue: {
+                                include: { option: true },
+                            },
+                        },
+                    },
+                },
+            },
+            brand: true,
+            category: true,
+        },
+    });
+};
+
 export const ProductServices = {
     getAllProducts,
     getProductsById,
     createProduct,
     updateProduct,
+    deleteProduct,
+    restoreProduct,
 };

@@ -16,18 +16,7 @@ router.get(
 
 router.get("/:id", ProductController.getProductById);
 
-router.post(
-    "/",
-    // checkAuth(UserRole.ADMIN),
-    // upload.fields([
-    //     { name: "productImages", maxCount: 10 },
-    //     { name: "variantImages_TSHIRT-BLACK-M", maxCount: 5 },
-    //     { name: "variantImages_TSHIRT-BLACK-L", maxCount: 5 },
-    //     { name: "variantImages_TSHIRT-WHITE-M", maxCount: 5 },
-    // ]),
-    upload.any(),
-    ProductController.createProduct,
-);
+router.post("/", upload.any(), ProductController.createProduct);
 
 router.patch(
     "/:id",
@@ -36,16 +25,16 @@ router.patch(
     ProductController.updateProduct,
 );
 
-// router.patch(
-//     "/restore/:id",
-//     checkAuth(UserRole.ADMIN),
-//     ProductController.restoreProduct,
-// );
+router.patch(
+    "/restore/:id",
+    checkAuth(UserRole.ADMIN),
+    ProductController.restoreProduct,
+);
 
-// router.delete(
-//     "/:id",
-//     checkAuth(UserRole.ADMIN),
-//     ProductController.deleteProduct,
-// );
+router.delete(
+    "/:id",
+    checkAuth(UserRole.ADMIN),
+    ProductController.deleteProduct,
+);
 
 export const ProductRoutes: Router = router;

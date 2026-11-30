@@ -7,10 +7,7 @@ import { catchAsync } from "../../shared/catchAsync";
 import { sendResponse } from "../../shared/sendResponse";
 import { OPTION_IMAGE_PREFIX } from "./product.helpers";
 import { ProductServices } from "./product.service";
-import {
-    createProductSchema,
-    updateProductSchema,
-} from "./product.validation";
+import { createProductSchema, updateProductSchema } from "./product.validation";
 
 const getAllProducts = catchAsync(async (req: Request, res: Response) => {
     // storefront: only ACTIVE, non-deleted products
@@ -164,31 +161,31 @@ const updateProduct = catchAsync(async (req: Request, res: Response) => {
     });
 });
 
-// const deleteProduct = catchAsync(async (req: Request, res: Response) => {
-//     const { id } = req.params;
+const deleteProduct = catchAsync(async (req: Request, res: Response) => {
+    const { id } = req.params;
 
-//     const result = await ProductServices.deleteProduct(id as string);
+    const result = await ProductServices.deleteProduct(id as string);
 
-//     sendResponse(res, {
-//         httpStatusCode: status.OK,
-//         success: true,
-//         message: "Product deleted successfully",
-//         data: result,
-//     });
-// });
+    sendResponse(res, {
+        httpStatusCode: status.OK,
+        success: true,
+        message: "Product deleted successfully",
+        data: result,
+    });
+});
 
-// const restoreProduct = catchAsync(async (req: Request, res: Response) => {
-//     const { id } = req.params;
+const restoreProduct = catchAsync(async (req: Request, res: Response) => {
+    const { id } = req.params;
 
-//     const result = await ProductServices.restoreProduct(id as string);
+    const result = await ProductServices.restoreProduct(id as string);
 
-//     sendResponse(res, {
-//         httpStatusCode: status.OK,
-//         success: true,
-//         message: "Product restored successfully",
-//         data: result,
-//     });
-// });
+    sendResponse(res, {
+        httpStatusCode: status.OK,
+        success: true,
+        message: "Product restored successfully",
+        data: result,
+    });
+});
 
 export const ProductController = {
     getAllProducts,
@@ -196,4 +193,6 @@ export const ProductController = {
     getProductById,
     createProduct,
     updateProduct,
+    deleteProduct,
+    restoreProduct,
 };
