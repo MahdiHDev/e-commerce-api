@@ -1,6 +1,7 @@
 import type { Router as ExpressRouter } from "express";
 import { Router } from "express";
 import { AuthRoutes } from "../modules/auth/auth.routes";
+import { AddressRoutes } from "../modules/address/address.routes";
 import { BrandRoutes } from "../modules/brand/brand.routes";
 import { CartRoutes } from "../modules/cart/cart.routes";
 import { CategoryRoutes } from "../modules/categories/categories.routes";
@@ -9,6 +10,10 @@ import { ProductRoutes } from "../modules/product/product.routes";
 const routes: ExpressRouter = Router();
 
 const moduleRoutes = [
+    {
+        path: "/address",
+        route: AddressRoutes,
+    },
     {
         path: "/auth",
         route: AuthRoutes,
