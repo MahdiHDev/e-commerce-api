@@ -5,6 +5,7 @@ import { AddressRoutes } from "../modules/address/address.routes";
 import { BrandRoutes } from "../modules/brand/brand.routes";
 import { CartRoutes } from "../modules/cart/cart.routes";
 import { CategoryRoutes } from "../modules/categories/categories.routes";
+import { OrdersRoutes } from "../modules/orders/orders.routes";
 import { ProductRoutes } from "../modules/product/product.routes";
 
 const routes: ExpressRouter = Router();
@@ -33,6 +34,10 @@ const moduleRoutes = [
     {
         path: "/cart",
         route: CartRoutes,
+    },
+    {
+        path: "/orders",
+        route: OrdersRoutes,
     },
 ];
 
