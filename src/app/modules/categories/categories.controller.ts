@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import status from "http-status";
+import { UploadFile } from "../../../services/cloudinary/cloudinary.interface";
 import { IQueryParams } from "../../interfaces/query.interface";
 import { catchAsync } from "../../shared/catchAsync";
 import { sendResponse } from "../../shared/sendResponse";
@@ -37,8 +38,9 @@ const getCategoryById = catchAsync(async (req: Request, res: Response) => {
 });
 
 const createCategory = catchAsync(async (req: Request, res: Response) => {
-    const payload = createCategorySchema.parse(req.body);
-    const result = await CategoryService.createCategory(payload);
+    const payload = createCategorySchema.parse(JSON.parse(req.body.data));
+    const files = req.files as Record<string, UploadFile[]>;
+    const result = await CategoryService.createCategory(payload, files);
 
     sendResponse(res, {
         httpStatusCode: status.CREATED,
@@ -50,9 +52,14 @@ const createCategory = catchAsync(async (req: Request, res: Response) => {
 
 const updateCategory = catchAsync(async (req: Request, res: Response) => {
     const { id } = req.params;
-    const payload = updateCategorySchema.parse(req.body);
+    const payload = updateCategorySchema.parse(JSON.parse(req.body.data));
+    const files = req.files as Record<string, UploadFile[]>;
 
-    const result = await CategoryService.updateCategory(id as string, payload);
+    const result = await CategoryService.updateCategory(
+        id as string,
+        payload,
+        files,
+    );
 
     sendResponse(res, {
         httpStatusCode: status.OK,

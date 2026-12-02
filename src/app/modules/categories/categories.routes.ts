@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { UserRole } from "../../../generated/enums";
 import { checkAuth } from "../../middleware/auth";
+import { upload } from "../../middleware/upload";
 import { CategoryController } from "./categories.controller";
 
 const router = Router();
@@ -12,7 +13,12 @@ router.get(
     CategoryController.getCategoryById,
 );
 
-router.post("/", checkAuth(UserRole.ADMIN), CategoryController.createCategory);
+router.post(
+    "/",
+    checkAuth(UserRole.ADMIN),
+    upload.fields([{ name: "categoryImg", maxCount: 1 }]),
+    CategoryController.createCategory,
+);
 
 router.patch(
     "/restore/:id",
@@ -23,6 +29,7 @@ router.patch(
 router.patch(
     "/:id",
     checkAuth(UserRole.ADMIN),
+    upload.fields([{ name: "categoryImg", maxCount: 1 }]),
     CategoryController.updateCategory,
 );
 

@@ -160,6 +160,11 @@ model Category {
   parent   Category?  @relation("CategoryChildren", fields: [parentId], references: [id])
   children Category[] @relation("CategoryChildren")
 
+  imageUrl         String?
+  imageUrlPublicId String?
+  imageUrlName     String?
+  imageUrlType     String?
+
   isDeleted Boolean @default(false)
 
   createdAt DateTime  @default(now())

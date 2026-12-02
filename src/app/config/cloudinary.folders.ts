@@ -9,6 +9,9 @@ export const CloudinaryFolders = {
         // employeeSign: `${ROOT}/employees/EmoloyeeSign`,
         // experience: `${ROOT}/employees/Experience`,
     },
+    category: {
+        categoryImg: `${ROOT}/categories/categoryImg`,
+    },
     student: {
         profile: `${ROOT}/students/profile`,
         studentSign: `${ROOT}/students/studentSign`,

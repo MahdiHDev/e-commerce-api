@@ -29,6 +29,10 @@ export type CategoryMinAggregateOutputType = {
   name: string | null
   slug: string | null
   parentId: string | null
+  imageUrl: string | null
+  imageUrlPublicId: string | null
+  imageUrlName: string | null
+  imageUrlType: string | null
   isDeleted: boolean | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -40,6 +44,10 @@ export type CategoryMaxAggregateOutputType = {
   name: string | null
   slug: string | null
   parentId: string | null
+  imageUrl: string | null
+  imageUrlPublicId: string | null
+  imageUrlName: string | null
+  imageUrlType: string | null
   isDeleted: boolean | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -51,6 +59,10 @@ export type CategoryCountAggregateOutputType = {
   name: number
   slug: number
   parentId: number
+  imageUrl: number
+  imageUrlPublicId: number
+  imageUrlName: number
+  imageUrlType: number
   isDeleted: number
   createdAt: number
   updatedAt: number
@@ -64,6 +76,10 @@ export type CategoryMinAggregateInputType = {
   name?: true
   slug?: true
   parentId?: true
+  imageUrl?: true
+  imageUrlPublicId?: true
+  imageUrlName?: true
+  imageUrlType?: true
   isDeleted?: true
   createdAt?: true
   updatedAt?: true
@@ -75,6 +91,10 @@ export type CategoryMaxAggregateInputType = {
   name?: true
   slug?: true
   parentId?: true
+  imageUrl?: true
+  imageUrlPublicId?: true
+  imageUrlName?: true
+  imageUrlType?: true
   isDeleted?: true
   createdAt?: true
   updatedAt?: true
@@ -86,6 +106,10 @@ export type CategoryCountAggregateInputType = {
   name?: true
   slug?: true
   parentId?: true
+  imageUrl?: true
+  imageUrlPublicId?: true
+  imageUrlName?: true
+  imageUrlType?: true
   isDeleted?: true
   createdAt?: true
   updatedAt?: true
@@ -170,6 +194,10 @@ export type CategoryGroupByOutputType = {
   name: string
   slug: string
   parentId: string | null
+  imageUrl: string | null
+  imageUrlPublicId: string | null
+  imageUrlName: string | null
+  imageUrlType: string | null
   isDeleted: boolean
   createdAt: Date
   updatedAt: Date
@@ -202,6 +230,10 @@ export type CategoryWhereInput = {
   name?: Prisma.StringFilter<"Category"> | string
   slug?: Prisma.StringFilter<"Category"> | string
   parentId?: Prisma.StringNullableFilter<"Category"> | string | null
+  imageUrl?: Prisma.StringNullableFilter<"Category"> | string | null
+  imageUrlPublicId?: Prisma.StringNullableFilter<"Category"> | string | null
+  imageUrlName?: Prisma.StringNullableFilter<"Category"> | string | null
+  imageUrlType?: Prisma.StringNullableFilter<"Category"> | string | null
   isDeleted?: Prisma.BoolFilter<"Category"> | boolean
   createdAt?: Prisma.DateTimeFilter<"Category"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Category"> | Date | string
@@ -216,6 +248,10 @@ export type CategoryOrderByWithRelationInput = {
   name?: Prisma.SortOrder
   slug?: Prisma.SortOrder
   parentId?: Prisma.SortOrderInput | Prisma.SortOrder
+  imageUrl?: Prisma.SortOrderInput | Prisma.SortOrder
+  imageUrlPublicId?: Prisma.SortOrderInput | Prisma.SortOrder
+  imageUrlName?: Prisma.SortOrderInput | Prisma.SortOrder
+  imageUrlType?: Prisma.SortOrderInput | Prisma.SortOrder
   isDeleted?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -233,6 +269,10 @@ export type CategoryWhereUniqueInput = Prisma.AtLeast<{
   NOT?: Prisma.CategoryWhereInput | Prisma.CategoryWhereInput[]
   name?: Prisma.StringFilter<"Category"> | string
   parentId?: Prisma.StringNullableFilter<"Category"> | string | null
+  imageUrl?: Prisma.StringNullableFilter<"Category"> | string | null
+  imageUrlPublicId?: Prisma.StringNullableFilter<"Category"> | string | null
+  imageUrlName?: Prisma.StringNullableFilter<"Category"> | string | null
+  imageUrlType?: Prisma.StringNullableFilter<"Category"> | string | null
   isDeleted?: Prisma.BoolFilter<"Category"> | boolean
   createdAt?: Prisma.DateTimeFilter<"Category"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Category"> | Date | string
@@ -247,6 +287,10 @@ export type CategoryOrderByWithAggregationInput = {
   name?: Prisma.SortOrder
   slug?: Prisma.SortOrder
   parentId?: Prisma.SortOrderInput | Prisma.SortOrder
+  imageUrl?: Prisma.SortOrderInput | Prisma.SortOrder
+  imageUrlPublicId?: Prisma.SortOrderInput | Prisma.SortOrder
+  imageUrlName?: Prisma.SortOrderInput | Prisma.SortOrder
+  imageUrlType?: Prisma.SortOrderInput | Prisma.SortOrder
   isDeleted?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -264,6 +308,10 @@ export type CategoryScalarWhereWithAggregatesInput = {
   name?: Prisma.StringWithAggregatesFilter<"Category"> | string
   slug?: Prisma.StringWithAggregatesFilter<"Category"> | string
   parentId?: Prisma.StringNullableWithAggregatesFilter<"Category"> | string | null
+  imageUrl?: Prisma.StringNullableWithAggregatesFilter<"Category"> | string | null
+  imageUrlPublicId?: Prisma.StringNullableWithAggregatesFilter<"Category"> | string | null
+  imageUrlName?: Prisma.StringNullableWithAggregatesFilter<"Category"> | string | null
+  imageUrlType?: Prisma.StringNullableWithAggregatesFilter<"Category"> | string | null
   isDeleted?: Prisma.BoolWithAggregatesFilter<"Category"> | boolean
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Category"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"Category"> | Date | string
@@ -274,6 +322,10 @@ export type CategoryCreateInput = {
   id?: string
   name: string
   slug: string
+  imageUrl?: string | null
+  imageUrlPublicId?: string | null
+  imageUrlName?: string | null
+  imageUrlType?: string | null
   isDeleted?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -288,6 +340,10 @@ export type CategoryUncheckedCreateInput = {
   name: string
   slug: string
   parentId?: string | null
+  imageUrl?: string | null
+  imageUrlPublicId?: string | null
+  imageUrlName?: string | null
+  imageUrlType?: string | null
   isDeleted?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -300,6 +356,10 @@ export type CategoryUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
   slug?: Prisma.StringFieldUpdateOperationsInput | string
+  imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlPublicId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isDeleted?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -314,6 +374,10 @@ export type CategoryUncheckedUpdateInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   slug?: Prisma.StringFieldUpdateOperationsInput | string
   parentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlPublicId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isDeleted?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -327,6 +391,10 @@ export type CategoryCreateManyInput = {
   name: string
   slug: string
   parentId?: string | null
+  imageUrl?: string | null
+  imageUrlPublicId?: string | null
+  imageUrlName?: string | null
+  imageUrlType?: string | null
   isDeleted?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -337,6 +405,10 @@ export type CategoryUpdateManyMutationInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
   slug?: Prisma.StringFieldUpdateOperationsInput | string
+  imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlPublicId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isDeleted?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -348,6 +420,10 @@ export type CategoryUncheckedUpdateManyInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   slug?: Prisma.StringFieldUpdateOperationsInput | string
   parentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlPublicId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isDeleted?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -374,6 +450,10 @@ export type CategoryCountOrderByAggregateInput = {
   name?: Prisma.SortOrder
   slug?: Prisma.SortOrder
   parentId?: Prisma.SortOrder
+  imageUrl?: Prisma.SortOrder
+  imageUrlPublicId?: Prisma.SortOrder
+  imageUrlName?: Prisma.SortOrder
+  imageUrlType?: Prisma.SortOrder
   isDeleted?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -385,6 +465,10 @@ export type CategoryMaxOrderByAggregateInput = {
   name?: Prisma.SortOrder
   slug?: Prisma.SortOrder
   parentId?: Prisma.SortOrder
+  imageUrl?: Prisma.SortOrder
+  imageUrlPublicId?: Prisma.SortOrder
+  imageUrlName?: Prisma.SortOrder
+  imageUrlType?: Prisma.SortOrder
   isDeleted?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -396,6 +480,10 @@ export type CategoryMinOrderByAggregateInput = {
   name?: Prisma.SortOrder
   slug?: Prisma.SortOrder
   parentId?: Prisma.SortOrder
+  imageUrl?: Prisma.SortOrder
+  imageUrlPublicId?: Prisma.SortOrder
+  imageUrlName?: Prisma.SortOrder
+  imageUrlType?: Prisma.SortOrder
   isDeleted?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -483,6 +571,10 @@ export type CategoryCreateWithoutChildrenInput = {
   id?: string
   name: string
   slug: string
+  imageUrl?: string | null
+  imageUrlPublicId?: string | null
+  imageUrlName?: string | null
+  imageUrlType?: string | null
   isDeleted?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -496,6 +588,10 @@ export type CategoryUncheckedCreateWithoutChildrenInput = {
   name: string
   slug: string
   parentId?: string | null
+  imageUrl?: string | null
+  imageUrlPublicId?: string | null
+  imageUrlName?: string | null
+  imageUrlType?: string | null
   isDeleted?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -512,6 +608,10 @@ export type CategoryCreateWithoutParentInput = {
   id?: string
   name: string
   slug: string
+  imageUrl?: string | null
+  imageUrlPublicId?: string | null
+  imageUrlName?: string | null
+  imageUrlType?: string | null
   isDeleted?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -524,6 +624,10 @@ export type CategoryUncheckedCreateWithoutParentInput = {
   id?: string
   name: string
   slug: string
+  imageUrl?: string | null
+  imageUrlPublicId?: string | null
+  imageUrlName?: string | null
+  imageUrlType?: string | null
   isDeleted?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -557,6 +661,10 @@ export type CategoryUpdateWithoutChildrenInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
   slug?: Prisma.StringFieldUpdateOperationsInput | string
+  imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlPublicId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isDeleted?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -570,6 +678,10 @@ export type CategoryUncheckedUpdateWithoutChildrenInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   slug?: Prisma.StringFieldUpdateOperationsInput | string
   parentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlPublicId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isDeleted?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -601,6 +713,10 @@ export type CategoryScalarWhereInput = {
   name?: Prisma.StringFilter<"Category"> | string
   slug?: Prisma.StringFilter<"Category"> | string
   parentId?: Prisma.StringNullableFilter<"Category"> | string | null
+  imageUrl?: Prisma.StringNullableFilter<"Category"> | string | null
+  imageUrlPublicId?: Prisma.StringNullableFilter<"Category"> | string | null
+  imageUrlName?: Prisma.StringNullableFilter<"Category"> | string | null
+  imageUrlType?: Prisma.StringNullableFilter<"Category"> | string | null
   isDeleted?: Prisma.BoolFilter<"Category"> | boolean
   createdAt?: Prisma.DateTimeFilter<"Category"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Category"> | Date | string
@@ -611,6 +727,10 @@ export type CategoryCreateWithoutProductsInput = {
   id?: string
   name: string
   slug: string
+  imageUrl?: string | null
+  imageUrlPublicId?: string | null
+  imageUrlName?: string | null
+  imageUrlType?: string | null
   isDeleted?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -624,6 +744,10 @@ export type CategoryUncheckedCreateWithoutProductsInput = {
   name: string
   slug: string
   parentId?: string | null
+  imageUrl?: string | null
+  imageUrlPublicId?: string | null
+  imageUrlName?: string | null
+  imageUrlType?: string | null
   isDeleted?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -651,6 +775,10 @@ export type CategoryUpdateWithoutProductsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
   slug?: Prisma.StringFieldUpdateOperationsInput | string
+  imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlPublicId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isDeleted?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -664,6 +792,10 @@ export type CategoryUncheckedUpdateWithoutProductsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   slug?: Prisma.StringFieldUpdateOperationsInput | string
   parentId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlPublicId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isDeleted?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -675,6 +807,10 @@ export type CategoryCreateManyParentInput = {
   id?: string
   name: string
   slug: string
+  imageUrl?: string | null
+  imageUrlPublicId?: string | null
+  imageUrlName?: string | null
+  imageUrlType?: string | null
   isDeleted?: boolean
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -685,6 +821,10 @@ export type CategoryUpdateWithoutParentInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
   slug?: Prisma.StringFieldUpdateOperationsInput | string
+  imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlPublicId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isDeleted?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -697,6 +837,10 @@ export type CategoryUncheckedUpdateWithoutParentInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
   slug?: Prisma.StringFieldUpdateOperationsInput | string
+  imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlPublicId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isDeleted?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -709,6 +853,10 @@ export type CategoryUncheckedUpdateManyWithoutParentInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   name?: Prisma.StringFieldUpdateOperationsInput | string
   slug?: Prisma.StringFieldUpdateOperationsInput | string
+  imageUrl?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlPublicId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  imageUrlType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   isDeleted?: Prisma.BoolFieldUpdateOperationsInput | boolean
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -760,6 +908,10 @@ export type CategorySelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   name?: boolean
   slug?: boolean
   parentId?: boolean
+  imageUrl?: boolean
+  imageUrlPublicId?: boolean
+  imageUrlName?: boolean
+  imageUrlType?: boolean
   isDeleted?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -775,6 +927,10 @@ export type CategorySelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exte
   name?: boolean
   slug?: boolean
   parentId?: boolean
+  imageUrl?: boolean
+  imageUrlPublicId?: boolean
+  imageUrlName?: boolean
+  imageUrlType?: boolean
   isDeleted?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -787,6 +943,10 @@ export type CategorySelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exte
   name?: boolean
   slug?: boolean
   parentId?: boolean
+  imageUrl?: boolean
+  imageUrlPublicId?: boolean
+  imageUrlName?: boolean
+  imageUrlType?: boolean
   isDeleted?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -799,13 +959,17 @@ export type CategorySelectScalar = {
   name?: boolean
   slug?: boolean
   parentId?: boolean
+  imageUrl?: boolean
+  imageUrlPublicId?: boolean
+  imageUrlName?: boolean
+  imageUrlType?: boolean
   isDeleted?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   deletedAt?: boolean
 }
 
-export type CategoryOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "slug" | "parentId" | "isDeleted" | "createdAt" | "updatedAt" | "deletedAt", ExtArgs["result"]["category"]>
+export type CategoryOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "slug" | "parentId" | "imageUrl" | "imageUrlPublicId" | "imageUrlName" | "imageUrlType" | "isDeleted" | "createdAt" | "updatedAt" | "deletedAt", ExtArgs["result"]["category"]>
 export type CategoryInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   parent?: boolean | Prisma.Category$parentArgs<ExtArgs>
   children?: boolean | Prisma.Category$childrenArgs<ExtArgs>
@@ -831,6 +995,10 @@ export type $CategoryPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
     name: string
     slug: string
     parentId: string | null
+    imageUrl: string | null
+    imageUrlPublicId: string | null
+    imageUrlName: string | null
+    imageUrlType: string | null
     isDeleted: boolean
     createdAt: Date
     updatedAt: Date
@@ -1265,6 +1433,10 @@ export interface CategoryFieldRefs {
   readonly name: Prisma.FieldRef<"Category", 'String'>
   readonly slug: Prisma.FieldRef<"Category", 'String'>
   readonly parentId: Prisma.FieldRef<"Category", 'String'>
+  readonly imageUrl: Prisma.FieldRef<"Category", 'String'>
+  readonly imageUrlPublicId: Prisma.FieldRef<"Category", 'String'>
+  readonly imageUrlName: Prisma.FieldRef<"Category", 'String'>
+  readonly imageUrlType: Prisma.FieldRef<"Category", 'String'>
   readonly isDeleted: Prisma.FieldRef<"Category", 'Boolean'>
   readonly createdAt: Prisma.FieldRef<"Category", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"Category", 'DateTime'>
