@@ -80,8 +80,13 @@ export const checkAuth =
                 throw new AppError(status.UNAUTHORIZED, "User deleted.");
             }
 
-            if (user.status === "BANNED") {
-                throw new AppError(status.UNAUTHORIZED, "User banned.");
+            if (user.status !== "ACTIVE") {
+                throw new AppError(
+                    status.UNAUTHORIZED,
+                    user.status === "BANNED"
+                        ? "User banned."
+                        : "User inactive.",
+                );
             }
 
             if (authRoles.length && !authRoles.includes(user.role)) {

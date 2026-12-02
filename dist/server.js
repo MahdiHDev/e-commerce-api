@@ -423,6 +423,15 @@ var UserStatus = {
   INACTIVE: "INACTIVE",
   BANNED: "BANNED"
 };
+var OrderStatus = {
+  PENDING: "PENDING",
+  CONFIRMED: "CONFIRMED",
+  PROCESSING: "PROCESSING",
+  SHIPPED: "SHIPPED",
+  DELIVERED: "DELIVERED",
+  CANCELLED: "CANCELLED",
+  REFUNDED: "REFUNDED"
+};
 var PaymentMethod = {
   CASH_ON_DELIVERY: "CASH_ON_DELIVERY",
   CARD: "CARD",
@@ -796,7 +805,7 @@ var notFound = (req, res) => {
 };
 
 // src/app/routes/index.ts
-import { Router as Router8 } from "express";
+import { Router as Router10 } from "express";
 
 // src/app/modules/auth/auth.routes.ts
 import { Router } from "express";
@@ -877,8 +886,11 @@ var checkAuth = (...authRoles) => async (req, res, next) => {
     if (user.isDeleted) {
       throw new AppError_default(status6.UNAUTHORIZED, "User deleted.");
     }
-    if (user.status === "BANNED") {
-      throw new AppError_default(status6.UNAUTHORIZED, "User banned.");
+    if (user.status !== "ACTIVE") {
+      throw new AppError_default(
+        status6.UNAUTHORIZED,
+        user.status === "BANNED" ? "User banned." : "User inactive."
+      );
     }
     if (authRoles.length && !authRoles.includes(user.role)) {
       throw new AppError_default(status6.FORBIDDEN, "Forbidden access.");
@@ -1921,88 +1933,11 @@ router2.delete(
 );
 var AddressRoutes = router2;
 
-// src/app/modules/brand/brand.routes.ts
+// src/app/modules/admin/admin.routes.ts
 import { Router as Router3 } from "express";
 
-// src/app/middleware/upload.ts
-import multer from "multer";
-var upload = multer({
-  storage: multer.memoryStorage()
-});
-
-// src/app/modules/brand/brand.controller.ts
-import status12 from "http-status";
-
-// src/services/cloudinary/cloudinary.service.ts
-import streamifier from "streamifier";
-
-// src/app/config/cloudinary.ts
-import { v2 as cloudinary } from "cloudinary";
-cloudinary.config({
-  cloud_name: envVars.CLOUDINARY.CLOUDINARY_CLOUD_NAME,
-  api_key: envVars.CLOUDINARY.CLOUDINARY_API_KEY,
-  api_secret: envVars.CLOUDINARY.CLOUDINARY_API_SECRET
-});
-var cloudinary_default = cloudinary;
-
-// src/services/cloudinary/cloudinary.service.ts
-var CloudinaryService = class {
-  async upload(file, options = {}) {
-    const uploadOptions = {
-      resource_type: options.resourceType ?? "image"
-    };
-    if (options.folder) {
-      uploadOptions.folder = options.folder;
-    }
-    if (options.publicId) {
-      uploadOptions.public_id = options.publicId;
-    }
-    if (options.overwrite !== void 0) {
-      uploadOptions.overwrite = options.overwrite;
-    }
-    return new Promise((resolve, reject) => {
-      const stream = cloudinary_default.uploader.upload_stream(
-        uploadOptions,
-        (error, result) => {
-          if (error) {
-            return reject(error);
-          }
-          if (!result) {
-            return reject(new Error("Cloudinary upload failed."));
-          }
-          resolve(result);
-        }
-      );
-      streamifier.createReadStream(file.buffer).pipe(stream);
-    });
-  }
-  async delete(publicId) {
-    return cloudinary_default.uploader.destroy(publicId);
-  }
-};
-var cloudinary_service_default = new CloudinaryService();
-
-// src/app/config/cloudinary.folders.ts
-var ROOT = "spark-ecommerce";
-var CloudinaryFolders = {
-  brand: {
-    brandLogo: `${ROOT}/brand/brandLogo`
-    // authoritySign: `${ROOT}/employees/AuthoritySign`,
-    // employeeSign: `${ROOT}/employees/EmoloyeeSign`,
-    // experience: `${ROOT}/employees/Experience`,
-  },
-  student: {
-    profile: `${ROOT}/students/profile`,
-    studentSign: `${ROOT}/students/studentSign`,
-    guardianSign: `${ROOT}/students/guardianSign`,
-    authoritySign: `${ROOT}/students/AuthoritySign`
-  },
-  product: {
-    productImage: `${ROOT}/products/productImages`,
-    variantImage: `${ROOT}/products/variantImages`
-  }
-  // add more as your project grows
-};
+// src/app/modules/admin/admin.controller.ts
+import status13 from "http-status";
 
 // src/app/utils/QueryBuilder.ts
 var QueryBuilder = class {
@@ -2406,6 +2341,645 @@ var QueryBuilder = class {
   }
 };
 
+// src/app/modules/orders/orders.service.ts
+import { randomUUID } from "crypto";
+import status12 from "http-status";
+var createOrder = async (userId, payload) => {
+  return prisma.$transaction(async (transaction) => {
+    const address = await transaction.address.findUnique({
+      where: { userId }
+    });
+    if (!address || address.deletedAt !== null) {
+      throw new AppError_default(
+        status12.BAD_REQUEST,
+        "Add a shipping address before placing an order."
+      );
+    }
+    const cart = await transaction.cart.findUnique({
+      where: { userId },
+      include: {
+        items: {
+          include: {
+            variant: {
+              include: {
+                product: true
+              }
+            }
+          }
+        }
+      }
+    });
+    if (!cart || cart.items.length === 0) {
+      throw new AppError_default(status12.BAD_REQUEST, "Your cart is empty.");
+    }
+    for (const item of cart.items) {
+      if (item.variant.isDeleted || item.variant.product.isDeleted || item.variant.product.status !== "ACTIVE") {
+        throw new AppError_default(
+          status12.BAD_REQUEST,
+          `${item.variant.product.name} is no longer available.`
+        );
+      }
+    }
+    const lineItems = cart.items.map((item) => {
+      const unitPriceCents = Math.round(Number(item.variant.price) * 100);
+      const totalPriceCents = unitPriceCents * item.quantity;
+      return {
+        totalPriceCents,
+        data: {
+          variantId: item.variantId,
+          productName: item.variant.product.name,
+          sku: item.variant.sku,
+          unitPrice: unitPriceCents / 100,
+          quantity: item.quantity,
+          totalPrice: totalPriceCents / 100
+        }
+      };
+    });
+    const subtotalCents = lineItems.reduce(
+      (total, item) => total + item.totalPriceCents,
+      0
+    );
+    const subtotal = subtotalCents / 100;
+    for (const item of cart.items) {
+      const stockUpdate = await transaction.productVariant.updateMany({
+        where: {
+          id: item.variantId,
+          isDeleted: false,
+          stockQuantity: { gte: item.quantity }
+        },
+        data: {
+          stockQuantity: { decrement: item.quantity }
+        }
+      });
+      if (stockUpdate.count !== 1) {
+        throw new AppError_default(
+          status12.CONFLICT,
+          `Insufficient stock for ${item.variant.product.name}.`
+        );
+      }
+    }
+    const order = await transaction.order.create({
+      data: {
+        orderNumber: `ORD-${randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase()}`,
+        userId,
+        subtotal,
+        grandTotal: subtotal,
+        shippingName: address.fullName,
+        shippingPhone: address.phone,
+        shippingAddress: [
+          address.address1,
+          address.address2,
+          address.upozila,
+          address.district
+        ].filter(Boolean).join(", "),
+        shippingCity: address.city,
+        shippingCountry: address.country,
+        items: {
+          create: lineItems.map((item) => item.data)
+        },
+        payments: {
+          create: {
+            method: payload.paymentMethod,
+            amount: subtotal
+          }
+        }
+      },
+      include: {
+        items: true,
+        payments: true
+      }
+    });
+    await transaction.cartItem.deleteMany({
+      where: { cartId: cart.id }
+    });
+    return order;
+  });
+};
+var getOrders = async (userId) => {
+  return prisma.order.findMany({
+    where: {
+      userId,
+      isDeleted: false
+    },
+    include: {
+      items: true,
+      payments: true
+    },
+    orderBy: {
+      createdAt: "desc"
+    }
+  });
+};
+var getOrder = async (userId, orderId) => {
+  const order = await prisma.order.findFirst({
+    where: {
+      id: orderId,
+      userId,
+      isDeleted: false
+    },
+    include: {
+      items: true,
+      payments: true
+    }
+  });
+  if (!order) {
+    throw new AppError_default(status12.NOT_FOUND, "Order not found.");
+  }
+  return order;
+};
+var cancelOrder = async (userId, orderId) => {
+  return prisma.$transaction(async (transaction) => {
+    const order = await transaction.order.findFirst({
+      where: {
+        id: orderId,
+        userId,
+        isDeleted: false
+      },
+      include: {
+        items: {
+          where: { isDeleted: false }
+        },
+        payments: {
+          where: { isDeleted: false }
+        }
+      }
+    });
+    if (!order) {
+      throw new AppError_default(status12.NOT_FOUND, "Order not found.");
+    }
+    if (order.status !== "PENDING") {
+      throw new AppError_default(
+        status12.CONFLICT,
+        "Only pending orders can be cancelled."
+      );
+    }
+    const cancelledPayments = await transaction.payment.updateMany({
+      where: {
+        orderId,
+        isDeleted: false,
+        status: { in: ["PENDING", "FAILED", "CANCELLED"] }
+      },
+      data: {
+        status: "CANCELLED"
+      }
+    });
+    if (cancelledPayments.count !== order.payments.length) {
+      throw new AppError_default(
+        status12.CONFLICT,
+        "Orders with paid or processing payments cannot be cancelled."
+      );
+    }
+    const cancelledOrder = await transaction.order.updateMany({
+      where: {
+        id: orderId,
+        userId,
+        isDeleted: false,
+        status: "PENDING"
+      },
+      data: {
+        status: "CANCELLED"
+      }
+    });
+    if (cancelledOrder.count !== 1) {
+      throw new AppError_default(
+        status12.CONFLICT,
+        "This order can no longer be cancelled."
+      );
+    }
+    for (const item of order.items) {
+      const restoredVariant = await transaction.productVariant.updateMany({
+        where: { id: item.variantId },
+        data: {
+          stockQuantity: { increment: item.quantity }
+        }
+      });
+      if (restoredVariant.count !== 1) {
+        throw new AppError_default(
+          status12.CONFLICT,
+          "Unable to restore inventory for this order."
+        );
+      }
+    }
+    return transaction.order.findUniqueOrThrow({
+      where: { id: orderId },
+      include: {
+        items: true,
+        payments: true
+      }
+    });
+  });
+};
+var OrdersService = {
+  createOrder,
+  getOrders,
+  getOrder,
+  cancelOrder
+};
+
+// src/app/modules/admin/admin.services.ts
+var LOW_STOCK_THRESHOLD = 5;
+var getAllUsers = async (query) => {
+  const queryBuilder = new QueryBuilder(prisma.user, query, {
+    searchableFields: ["name", "email"],
+    filterableFields: ["role", "status"]
+  });
+  return queryBuilder.search().filter().where({ isDeleted: false }).include({
+    _count: {
+      select: {
+        orders: true
+      }
+    }
+  }).paginate().sort().fields().execute();
+};
+var updateUser = async (userId, actingAdminId, payload) => {
+  const user = await prisma.user.findFirst({
+    where: {
+      id: userId,
+      isDeleted: false
+    },
+    select: {
+      id: true
+    }
+  });
+  if (!user) {
+    throw new AppError_default(404, "User not found.");
+  }
+  if (userId === actingAdminId && (payload.role !== void 0 && payload.role !== UserRole.ADMIN || payload.status !== void 0 && payload.status !== UserStatus.ACTIVE)) {
+    throw new AppError_default(
+      400,
+      "You cannot remove your own active administrator access."
+    );
+  }
+  return prisma.user.update({
+    where: { id: userId },
+    data: {
+      ...payload.role !== void 0 ? { role: payload.role } : {},
+      ...payload.status !== void 0 ? { status: payload.status } : {}
+    }
+  });
+};
+var getAllOrders = async (query) => {
+  const queryBuilder = new QueryBuilder(prisma.order, query, {
+    searchableFields: ["orderNumber", "shippingName", "user.email"],
+    filterableFields: ["status", "userId"],
+    relationTypes: {
+      user: "one"
+    }
+  });
+  return queryBuilder.search().filter().where({ isDeleted: false }).include({
+    user: {
+      select: {
+        id: true,
+        name: true,
+        email: true
+      }
+    },
+    items: {
+      where: { isDeleted: false }
+    },
+    payments: {
+      where: { isDeleted: false }
+    }
+  }).paginate().sort().fields().execute();
+};
+var updateOrderStatus = async (orderId, payload) => {
+  const order = await prisma.order.findFirst({
+    where: {
+      id: orderId,
+      isDeleted: false
+    },
+    select: {
+      id: true,
+      userId: true,
+      status: true
+    }
+  });
+  if (!order) {
+    throw new AppError_default(404, "Order not found.");
+  }
+  if (order.status === payload.status) {
+    return prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true
+          }
+        },
+        items: true,
+        payments: true
+      }
+    });
+  }
+  if (order.status === OrderStatus.CANCELLED || order.status === OrderStatus.REFUNDED) {
+    throw new AppError_default(
+      409,
+      "Cancelled or refunded orders cannot change status."
+    );
+  }
+  if (payload.status === OrderStatus.CANCELLED) {
+    return OrdersService.cancelOrder(order.userId, orderId);
+  }
+  const result = await prisma.order.updateMany({
+    where: {
+      id: orderId,
+      isDeleted: false,
+      status: order.status
+    },
+    data: {
+      status: payload.status
+    }
+  });
+  if (result.count !== 1) {
+    throw new AppError_default(409, "Order status changed; please try again.");
+  }
+  return prisma.order.findUniqueOrThrow({
+    where: { id: orderId },
+    include: {
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true
+        }
+      },
+      items: true,
+      payments: true
+    }
+  });
+};
+var getDashboardStats = async () => {
+  const [
+    totalUsers,
+    activeUsers,
+    inactiveUsers,
+    bannedUsers,
+    totalOrders,
+    groupedOrders,
+    totalProducts,
+    activeProducts,
+    lowStockVariants,
+    paidPayments
+  ] = await Promise.all([
+    prisma.user.count({ where: { isDeleted: false } }),
+    prisma.user.count({
+      where: { isDeleted: false, status: UserStatus.ACTIVE }
+    }),
+    prisma.user.count({
+      where: { isDeleted: false, status: UserStatus.INACTIVE }
+    }),
+    prisma.user.count({
+      where: { isDeleted: false, status: UserStatus.BANNED }
+    }),
+    prisma.order.count({ where: { isDeleted: false } }),
+    prisma.order.groupBy({
+      by: ["status"],
+      where: { isDeleted: false },
+      _count: { _all: true }
+    }),
+    prisma.product.count({ where: { isDeleted: false } }),
+    prisma.product.count({
+      where: {
+        isDeleted: false,
+        status: "ACTIVE"
+      }
+    }),
+    prisma.productVariant.count({
+      where: {
+        isDeleted: false,
+        stockQuantity: { lte: LOW_STOCK_THRESHOLD },
+        product: {
+          isDeleted: false,
+          status: "ACTIVE"
+        }
+      }
+    }),
+    prisma.payment.aggregate({
+      where: {
+        isDeleted: false,
+        status: "PAID",
+        order: {
+          isDeleted: false,
+          status: {
+            notIn: [OrderStatus.CANCELLED, OrderStatus.REFUNDED]
+          }
+        }
+      },
+      _sum: {
+        amount: true
+      }
+    })
+  ]);
+  const orderCountsByStatus = Object.fromEntries(
+    Object.values(OrderStatus).map((status21) => [
+      status21,
+      groupedOrders.find((group) => group.status === status21)?._count._all ?? 0
+    ])
+  );
+  return {
+    users: {
+      total: totalUsers,
+      active: activeUsers,
+      inactive: inactiveUsers,
+      banned: bannedUsers
+    },
+    orders: {
+      total: totalOrders,
+      byStatus: orderCountsByStatus
+    },
+    products: {
+      total: totalProducts,
+      active: activeProducts,
+      lowStockVariants,
+      lowStockThreshold: LOW_STOCK_THRESHOLD
+    },
+    revenue: Number(paidPayments._sum.amount ?? 0)
+  };
+};
+var AdminServices = {
+  getAllUsers,
+  updateUser,
+  getAllOrders,
+  updateOrderStatus,
+  getDashboardStats
+};
+
+// src/app/modules/admin/admin.validation.ts
+import { z as z3 } from "zod";
+var updateUserSchema = z3.object({
+  role: z3.enum(UserRole).optional(),
+  status: z3.enum(UserStatus).optional()
+}).refine((payload) => Object.keys(payload).length > 0, {
+  message: "At least one of role or status must be provided."
+});
+var updateOrderStatusSchema = z3.object({
+  status: z3.enum(OrderStatus)
+});
+
+// src/app/modules/admin/admin.controller.ts
+var getAllUsers2 = catchAsync(async (req, res) => {
+  const result = await AdminServices.getAllUsers(
+    req.query
+  );
+  sendResponse(res, {
+    httpStatusCode: status13.OK,
+    success: true,
+    message: "Users retrieved successfully.",
+    data: result.data,
+    meta: result.meta
+  });
+});
+var updateUser2 = catchAsync(async (req, res) => {
+  const payload = updateUserSchema.parse(req.body);
+  const result = await AdminServices.updateUser(
+    req.params.userId,
+    req.user.userId,
+    payload
+  );
+  sendResponse(res, {
+    httpStatusCode: status13.OK,
+    success: true,
+    message: "User updated successfully.",
+    data: result
+  });
+});
+var getAllOrders2 = catchAsync(async (req, res) => {
+  const result = await AdminServices.getAllOrders(
+    req.query
+  );
+  sendResponse(res, {
+    httpStatusCode: status13.OK,
+    success: true,
+    message: "Orders retrieved successfully.",
+    data: result.data,
+    meta: result.meta
+  });
+});
+var updateOrderStatus2 = catchAsync(async (req, res) => {
+  const payload = updateOrderStatusSchema.parse(req.body);
+  const result = await AdminServices.updateOrderStatus(
+    req.params.orderId,
+    payload
+  );
+  sendResponse(res, {
+    httpStatusCode: status13.OK,
+    success: true,
+    message: "Order status updated successfully.",
+    data: result
+  });
+});
+var getDashboardStats2 = catchAsync(async (_req, res) => {
+  const result = await AdminServices.getDashboardStats();
+  sendResponse(res, {
+    httpStatusCode: status13.OK,
+    success: true,
+    message: "Dashboard statistics retrieved successfully.",
+    data: result
+  });
+});
+var AdminController = {
+  getAllUsers: getAllUsers2,
+  updateUser: updateUser2,
+  getAllOrders: getAllOrders2,
+  updateOrderStatus: updateOrderStatus2,
+  getDashboardStats: getDashboardStats2
+};
+
+// src/app/modules/admin/admin.routes.ts
+var router3 = Router3();
+router3.use(checkAuth(UserRole.ADMIN));
+router3.get("/users", AdminController.getAllUsers);
+router3.patch("/users/:userId", AdminController.updateUser);
+router3.get("/orders", AdminController.getAllOrders);
+router3.patch("/orders/:orderId/status", AdminController.updateOrderStatus);
+router3.get("/dashboard", AdminController.getDashboardStats);
+var AdminRoutes = router3;
+
+// src/app/modules/brand/brand.routes.ts
+import { Router as Router4 } from "express";
+
+// src/app/middleware/upload.ts
+import multer from "multer";
+var upload = multer({
+  storage: multer.memoryStorage()
+});
+
+// src/app/modules/brand/brand.controller.ts
+import status14 from "http-status";
+
+// src/services/cloudinary/cloudinary.service.ts
+import streamifier from "streamifier";
+
+// src/app/config/cloudinary.ts
+import { v2 as cloudinary } from "cloudinary";
+cloudinary.config({
+  cloud_name: envVars.CLOUDINARY.CLOUDINARY_CLOUD_NAME,
+  api_key: envVars.CLOUDINARY.CLOUDINARY_API_KEY,
+  api_secret: envVars.CLOUDINARY.CLOUDINARY_API_SECRET
+});
+var cloudinary_default = cloudinary;
+
+// src/services/cloudinary/cloudinary.service.ts
+var CloudinaryService = class {
+  async upload(file, options = {}) {
+    const uploadOptions = {
+      resource_type: options.resourceType ?? "image"
+    };
+    if (options.folder) {
+      uploadOptions.folder = options.folder;
+    }
+    if (options.publicId) {
+      uploadOptions.public_id = options.publicId;
+    }
+    if (options.overwrite !== void 0) {
+      uploadOptions.overwrite = options.overwrite;
+    }
+    return new Promise((resolve, reject) => {
+      const stream = cloudinary_default.uploader.upload_stream(
+        uploadOptions,
+        (error, result) => {
+          if (error) {
+            return reject(error);
+          }
+          if (!result) {
+            return reject(new Error("Cloudinary upload failed."));
+          }
+          resolve(result);
+        }
+      );
+      streamifier.createReadStream(file.buffer).pipe(stream);
+    });
+  }
+  async delete(publicId) {
+    return cloudinary_default.uploader.destroy(publicId);
+  }
+};
+var cloudinary_service_default = new CloudinaryService();
+
+// src/app/config/cloudinary.folders.ts
+var ROOT = "spark-ecommerce";
+var CloudinaryFolders = {
+  brand: {
+    brandLogo: `${ROOT}/brand/brandLogo`
+    // authoritySign: `${ROOT}/employees/AuthoritySign`,
+    // employeeSign: `${ROOT}/employees/EmoloyeeSign`,
+    // experience: `${ROOT}/employees/Experience`,
+  },
+  student: {
+    profile: `${ROOT}/students/profile`,
+    studentSign: `${ROOT}/students/studentSign`,
+    guardianSign: `${ROOT}/students/guardianSign`,
+    authoritySign: `${ROOT}/students/AuthoritySign`
+  },
+  product: {
+    productImage: `${ROOT}/products/productImages`,
+    variantImage: `${ROOT}/products/variantImages`
+  }
+  // add more as your project grows
+};
+
 // src/app/modules/brand/brand.constant.ts
 var brandSearchableFields = ["name", "slug"];
 var brandFilterableFields = [];
@@ -2624,16 +3198,16 @@ var BrandServices = {
 };
 
 // src/app/modules/brand/brand.validation.ts
-import { z as z3 } from "zod";
-var createBrandSchema = z3.object({
-  name: z3.string().trim().min(1, "Brand name is required"),
-  slug: z3.string().trim().min(1, "Brand slug is required"),
-  description: z3.string().optional()
+import { z as z4 } from "zod";
+var createBrandSchema = z4.object({
+  name: z4.string().trim().min(1, "Brand name is required"),
+  slug: z4.string().trim().min(1, "Brand slug is required"),
+  description: z4.string().optional()
 });
-var updateBrandSchema = z3.object({
-  name: z3.string().trim().optional(),
-  slug: z3.string().trim().optional(),
-  description: z3.string().optional()
+var updateBrandSchema = z4.object({
+  name: z4.string().trim().optional(),
+  slug: z4.string().trim().optional(),
+  description: z4.string().optional()
 });
 
 // src/app/modules/brand/brand.controller.ts
@@ -2641,7 +3215,7 @@ var getAllBrand2 = catchAsync(async (req, res) => {
   const query = req.query;
   const result = await BrandServices.getAllBrand(query);
   sendResponse(res, {
-    httpStatusCode: status12.OK,
+    httpStatusCode: status14.OK,
     success: true,
     message: "Brands fetched successfully",
     data: result.data,
@@ -2652,7 +3226,7 @@ var getBrandById = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await BrandServices.getBrandbyId(id);
   sendResponse(res, {
-    httpStatusCode: status12.OK,
+    httpStatusCode: status14.OK,
     success: true,
     message: "Brand by Id fetched successfully",
     data: result
@@ -2663,7 +3237,7 @@ var createBrand2 = catchAsync(async (req, res) => {
   const files = req.files;
   const result = await BrandServices.createBrand(payload, files);
   sendResponse(res, {
-    httpStatusCode: status12.OK,
+    httpStatusCode: status14.OK,
     success: true,
     message: "Brand created successfully",
     data: result
@@ -2679,7 +3253,7 @@ var updateBrand2 = catchAsync(async (req, res) => {
     files
   );
   sendResponse(res, {
-    httpStatusCode: status12.OK,
+    httpStatusCode: status14.OK,
     success: true,
     message: "Brand updated successfully",
     data: result
@@ -2689,7 +3263,7 @@ var deleteBrand2 = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await BrandServices.deleteBrand(id);
   sendResponse(res, {
-    httpStatusCode: status12.OK,
+    httpStatusCode: status14.OK,
     success: true,
     message: "Brand deleted successfully",
     data: result
@@ -2699,7 +3273,7 @@ var restoreBrand2 = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await BrandServices.restoreBrand(id);
   sendResponse(res, {
-    httpStatusCode: status12.OK,
+    httpStatusCode: status14.OK,
     success: true,
     message: "Brand restored successfully",
     data: result
@@ -2715,10 +3289,10 @@ var BrandController = {
 };
 
 // src/app/modules/brand/brand.routes.ts
-var router3 = Router3();
-router3.get("/", BrandController.getAllBrand);
-router3.get("/:id", BrandController.getBrandById);
-router3.post(
+var router4 = Router4();
+router4.get("/", BrandController.getAllBrand);
+router4.get("/:id", BrandController.getBrandById);
+router4.post(
   "/",
   checkAuth(UserRole.ADMIN),
   upload.fields([
@@ -2729,7 +3303,7 @@ router3.post(
   ]),
   BrandController.createBrand
 );
-router3.patch(
+router4.patch(
   "/:id",
   checkAuth(UserRole.ADMIN),
   upload.fields([
@@ -2740,22 +3314,22 @@ router3.patch(
   ]),
   BrandController.updateBrand
 );
-router3.delete("/:id", checkAuth(UserRole.ADMIN), BrandController.deleteBrand);
-router3.patch(
+router4.delete("/:id", checkAuth(UserRole.ADMIN), BrandController.deleteBrand);
+router4.patch(
   "/restore/:id",
   checkAuth(UserRole.ADMIN),
   BrandController.restoreBrand
 );
-var BrandRoutes = router3;
+var BrandRoutes = router4;
 
 // src/app/modules/cart/cart.routes.ts
-import { Router as Router4 } from "express";
+import { Router as Router5 } from "express";
 
 // src/app/modules/cart/cart.controller.ts
-import status14 from "http-status";
+import status16 from "http-status";
 
 // src/app/modules/cart/cart.services.ts
-import status13 from "http-status";
+import status15 from "http-status";
 var getCart = async (userId) => {
   const cart = await prisma.cart.findUnique({
     where: { userId },
@@ -2802,7 +3376,7 @@ var addItem = async (userId, payload) => {
     }
   });
   if (!variant) {
-    throw new AppError_default(status13.NOT_FOUND, "Product not available.");
+    throw new AppError_default(status15.NOT_FOUND, "Product not available.");
   }
   const cart = await prisma.cart.upsert({
     where: { userId },
@@ -2815,7 +3389,7 @@ var addItem = async (userId, payload) => {
   const newQuantity = (existing?.quantity ?? 0) + quantity;
   if (newQuantity > variant.stockQuantity) {
     throw new AppError_default(
-      status13.BAD_REQUEST,
+      status15.BAD_REQUEST,
       `Only ${variant.stockQuantity} left in stock.`
     );
   }
@@ -2832,11 +3406,11 @@ var updateItemQuantity = async (userId, itemId, quantity) => {
     include: { variant: true }
   });
   if (!item) {
-    throw new AppError_default(status13.NOT_FOUND, "Cart item not found.");
+    throw new AppError_default(status15.NOT_FOUND, "Cart item not found.");
   }
   if (quantity > item.variant.stockQuantity) {
     throw new AppError_default(
-      status13.BAD_REQUEST,
+      status15.BAD_REQUEST,
       `Only ${item.variant.stockQuantity} left in stock.`
     );
   }
@@ -2851,7 +3425,7 @@ var removeItem = async (userId, itemId) => {
     where: { id: itemId, cart: { userId } }
   });
   if (count === 0) {
-    throw new AppError_default(status13.NOT_FOUND, "Cart item not found.");
+    throw new AppError_default(status15.NOT_FOUND, "Cart item not found.");
   }
   return getCart(userId);
 };
@@ -2870,24 +3444,24 @@ var CartServices = {
 };
 
 // src/app/modules/cart/cart.validation.ts
-import { z as z4 } from "zod";
-var addItemSchema = z4.object({
-  variantId: z4.string().min(1, "variantId is required"),
-  quantity: z4.number().int().min(1)
+import { z as z5 } from "zod";
+var addItemSchema = z5.object({
+  variantId: z5.string().min(1, "variantId is required"),
+  quantity: z5.number().int().min(1)
 });
-var updateQuantitySchema = z4.object({
-  quantity: z4.number().int().min(1)
+var updateQuantitySchema = z5.object({
+  quantity: z5.number().int().min(1)
 });
 
 // src/app/modules/cart/cart.controller.ts
 var getCart2 = catchAsync(async (req, res) => {
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status14.NOT_FOUND, "User Not found");
+    throw new AppError_default(status16.NOT_FOUND, "User Not found");
   }
   const result = await CartServices.getCart(userId);
   sendResponse(res, {
-    httpStatusCode: status14.OK,
+    httpStatusCode: status16.OK,
     success: true,
     message: "Cart retrieved successfully",
     data: result
@@ -2897,11 +3471,11 @@ var addItem2 = catchAsync(async (req, res) => {
   const payload = addItemSchema.parse(req.body);
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status14.NOT_FOUND, "User Not found");
+    throw new AppError_default(status16.NOT_FOUND, "User Not found");
   }
   const result = await CartServices.addItem(userId, payload);
   sendResponse(res, {
-    httpStatusCode: status14.CREATED,
+    httpStatusCode: status16.CREATED,
     success: true,
     message: "Item added to cart",
     data: result
@@ -2912,7 +3486,7 @@ var updateItemQuantity2 = catchAsync(async (req, res) => {
   const { quantity } = updateQuantitySchema.parse(req.body);
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status14.NOT_FOUND, "User Not found");
+    throw new AppError_default(status16.NOT_FOUND, "User Not found");
   }
   const result = await CartServices.updateItemQuantity(
     userId,
@@ -2920,7 +3494,7 @@ var updateItemQuantity2 = catchAsync(async (req, res) => {
     quantity
   );
   sendResponse(res, {
-    httpStatusCode: status14.OK,
+    httpStatusCode: status16.OK,
     success: true,
     message: "Cart item updated",
     data: result
@@ -2930,11 +3504,11 @@ var removeItem2 = catchAsync(async (req, res) => {
   const { itemId } = req.params;
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status14.NOT_FOUND, "User Not found");
+    throw new AppError_default(status16.NOT_FOUND, "User Not found");
   }
   const result = await CartServices.removeItem(userId, itemId);
   sendResponse(res, {
-    httpStatusCode: status14.OK,
+    httpStatusCode: status16.OK,
     success: true,
     message: "Item removed from cart",
     data: result
@@ -2943,11 +3517,11 @@ var removeItem2 = catchAsync(async (req, res) => {
 var clearCart2 = catchAsync(async (req, res) => {
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status14.NOT_FOUND, "User Not found");
+    throw new AppError_default(status16.NOT_FOUND, "User Not found");
   }
   const result = await CartServices.clearCart(userId);
   sendResponse(res, {
-    httpStatusCode: status14.OK,
+    httpStatusCode: status16.OK,
     success: true,
     message: "Cart cleared",
     data: result
@@ -2962,39 +3536,39 @@ var CartControllers = {
 };
 
 // src/app/modules/cart/cart.routes.ts
-var router4 = Router4();
-router4.get(
+var router5 = Router5();
+router5.get(
   "/",
   checkAuth(UserRole.USER, UserRole.ADMIN, UserRole.MODERATOR),
   CartControllers.getCart
 );
-router4.post(
+router5.post(
   "/items",
   checkAuth(UserRole.ADMIN, UserRole.USER, UserRole.MODERATOR),
   CartControllers.addItem
 );
-router4.patch(
+router5.patch(
   "/items/:itemId",
   checkAuth(UserRole.USER, UserRole.ADMIN, UserRole.MODERATOR),
   CartControllers.updateItemQuantity
 );
-router4.delete(
+router5.delete(
   "/items/:itemId",
   checkAuth(UserRole.USER, UserRole.ADMIN, UserRole.MODERATOR),
   CartControllers.removeItem
 );
-router4.delete(
+router5.delete(
   "/",
   checkAuth(UserRole.USER, UserRole.ADMIN, UserRole.MODERATOR),
   CartControllers.clearCart
 );
-var CartRoutes = router4;
+var CartRoutes = router5;
 
 // src/app/modules/categories/categories.routes.ts
-import { Router as Router5 } from "express";
+import { Router as Router6 } from "express";
 
 // src/app/modules/categories/categories.controller.ts
-import status15 from "http-status";
+import status17 from "http-status";
 
 // src/app/modules/categories/categories.constant.ts
 var categorySearchableFields = [
@@ -3187,16 +3761,16 @@ var CategoryService = {
 };
 
 // src/app/modules/categories/categories.validation.ts
-import { z as z5 } from "zod";
-var createCategorySchema = z5.object({
-  name: z5.string().trim().min(1, "Category name is required"),
-  slug: z5.string().trim().min(1, "Category slug is required"),
-  parentId: z5.string().optional()
+import { z as z6 } from "zod";
+var createCategorySchema = z6.object({
+  name: z6.string().trim().min(1, "Category name is required"),
+  slug: z6.string().trim().min(1, "Category slug is required"),
+  parentId: z6.string().optional()
 });
-var updateCategorySchema = z5.object({
-  name: z5.string().trim().optional(),
-  slug: z5.string().trim().optional(),
-  parentId: z5.string().optional()
+var updateCategorySchema = z6.object({
+  name: z6.string().trim().optional(),
+  slug: z6.string().trim().optional(),
+  parentId: z6.string().optional()
 });
 
 // src/app/modules/categories/categories.controller.ts
@@ -3204,7 +3778,7 @@ var getAllCategory2 = catchAsync(async (req, res) => {
   const query = req.query;
   const result = await CategoryService.getAllCategory(query);
   sendResponse(res, {
-    httpStatusCode: status15.OK,
+    httpStatusCode: status17.OK,
     success: true,
     message: "Categories fetched successfully",
     data: result.data,
@@ -3215,7 +3789,7 @@ var getCategoryById2 = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await CategoryService.getCategoryById(id);
   sendResponse(res, {
-    httpStatusCode: status15.OK,
+    httpStatusCode: status17.OK,
     success: true,
     message: "Category by Id fetched successfully",
     data: result
@@ -3225,7 +3799,7 @@ var createCategory2 = catchAsync(async (req, res) => {
   const payload = createCategorySchema.parse(req.body);
   const result = await CategoryService.createCategory(payload);
   sendResponse(res, {
-    httpStatusCode: status15.CREATED,
+    httpStatusCode: status17.CREATED,
     success: true,
     message: "Category Created successfully",
     data: result
@@ -3236,7 +3810,7 @@ var updateCategory2 = catchAsync(async (req, res) => {
   const payload = updateCategorySchema.parse(req.body);
   const result = await CategoryService.updateCategory(id, payload);
   sendResponse(res, {
-    httpStatusCode: status15.OK,
+    httpStatusCode: status17.OK,
     success: true,
     message: "Category Updated Successfully",
     data: result
@@ -3246,7 +3820,7 @@ var deleteCategory2 = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await CategoryService.deleteCategory(id);
   sendResponse(res, {
-    httpStatusCode: status15.OK,
+    httpStatusCode: status17.OK,
     success: true,
     message: "Category Deleted Successfully",
     data: result
@@ -3256,7 +3830,7 @@ var restoreCategory2 = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await CategoryService.restoreCategory(id);
   sendResponse(res, {
-    httpStatusCode: status15.OK,
+    httpStatusCode: status17.OK,
     success: true,
     message: "Category Restored Successfully",
     data: result
@@ -3272,276 +3846,436 @@ var CategoryController = {
 };
 
 // src/app/modules/categories/categories.routes.ts
-var router5 = Router5();
-router5.get("/", checkAuth(UserRole.ADMIN), CategoryController.getAllCategory);
-router5.get(
+var router6 = Router6();
+router6.get("/", checkAuth(UserRole.ADMIN), CategoryController.getAllCategory);
+router6.get(
   "/:id",
   checkAuth(UserRole.ADMIN),
   CategoryController.getCategoryById
 );
-router5.post("/", checkAuth(UserRole.ADMIN), CategoryController.createCategory);
-router5.patch(
+router6.post("/", checkAuth(UserRole.ADMIN), CategoryController.createCategory);
+router6.patch(
   "/restore/:id",
   checkAuth(UserRole.ADMIN),
   CategoryController.restoreCategory
 );
-router5.patch(
+router6.patch(
   "/:id",
   checkAuth(UserRole.ADMIN),
   CategoryController.updateCategory
 );
-router5.delete(
+router6.delete(
   "/:id",
   checkAuth(UserRole.ADMIN),
   CategoryController.deleteCategory
 );
-var CategoryRoutes = router5;
+var CategoryRoutes = router6;
+
+// src/app/modules/collection/collection.routes.ts
+import { Router as Router7 } from "express";
+
+// src/app/modules/collection/collection.controller.ts
+import status18 from "http-status";
+
+// src/app/modules/collection/collection.service.ts
+var collectionInclude = {
+  _count: {
+    select: {
+      products: true
+    }
+  },
+  products: {
+    where: {
+      product: {
+        isDeleted: false,
+        status: "ACTIVE"
+      }
+    },
+    include: {
+      product: {
+        include: {
+          images: {
+            where: { isDeleted: false },
+            orderBy: { position: "asc" },
+            take: 1
+          },
+          variants: {
+            where: { isDeleted: false },
+            orderBy: { position: "asc" }
+          }
+        }
+      }
+    }
+  }
+};
+var getCollectionList = async (query, includeInactive) => {
+  const queryBuilder = new QueryBuilder(prisma.collection, query, {
+    searchableFields: ["name", "slug"],
+    filterableFields: ["isActive"]
+  });
+  const result = await queryBuilder.search().filter().where(includeInactive ? {} : { isActive: true }).include({
+    _count: {
+      select: {
+        products: true
+      }
+    }
+  }).paginate().sort().fields().execute();
+  return result;
+};
+var getAllCollections = async (query) => {
+  return getCollectionList(query, false);
+};
+var getAllCollectionsForAdmin = async (query) => {
+  return getCollectionList(query, true);
+};
+var getCollectionById = async (id, includeInactive = false) => {
+  const collection = await prisma.collection.findFirst({
+    where: {
+      id,
+      ...includeInactive ? {} : { isActive: true }
+    },
+    include: collectionInclude
+  });
+  if (!collection) {
+    throw new AppError_default(404, "Collection not found.");
+  }
+  return collection;
+};
+var getCollectionProducts = async (id) => {
+  const collection = await getCollectionById(id);
+  return collection.products.map(({ product }) => product);
+};
+var createCollection = async (payload) => {
+  const slug = payload.slug.trim().toLowerCase().replace(/\s+/g, "-");
+  const existingCollection = await prisma.collection.findUnique({
+    where: { slug }
+  });
+  if (existingCollection) {
+    throw new AppError_default(409, "A collection with this slug already exists.");
+  }
+  return prisma.collection.create({
+    data: {
+      name: payload.name.trim(),
+      slug,
+      ...payload.description !== void 0 ? { description: payload.description } : {},
+      ...payload.imageUrl !== void 0 ? { imageUrl: payload.imageUrl } : {},
+      ...payload.isActive !== void 0 ? { isActive: payload.isActive } : {}
+    }
+  });
+};
+var updateCollection = async (id, payload) => {
+  const existingCollection = await prisma.collection.findUnique({
+    where: { id }
+  });
+  if (!existingCollection) {
+    throw new AppError_default(404, "Collection not found.");
+  }
+  const slug = payload.slug === void 0 ? void 0 : payload.slug.trim().toLowerCase().replace(/\s+/g, "-");
+  if (slug && slug !== existingCollection.slug) {
+    const collectionWithSlug = await prisma.collection.findUnique({
+      where: { slug }
+    });
+    if (collectionWithSlug) {
+      throw new AppError_default(
+        409,
+        "A collection with this slug already exists."
+      );
+    }
+  }
+  return prisma.collection.update({
+    where: { id },
+    data: {
+      ...payload.name !== void 0 ? { name: payload.name.trim() } : {},
+      ...slug !== void 0 ? { slug } : {},
+      ...payload.description !== void 0 ? { description: payload.description } : {},
+      ...payload.imageUrl !== void 0 ? { imageUrl: payload.imageUrl } : {},
+      ...payload.isActive !== void 0 ? { isActive: payload.isActive } : {}
+    }
+  });
+};
+var deleteCollection = async (id) => {
+  const existingCollection = await prisma.collection.findUnique({
+    where: { id }
+  });
+  if (!existingCollection) {
+    throw new AppError_default(404, "Collection not found.");
+  }
+  return prisma.collection.delete({
+    where: { id }
+  });
+};
+var addProductsToCollection = async (id, payload) => {
+  const collection = await prisma.collection.findUnique({
+    where: { id },
+    select: { id: true }
+  });
+  if (!collection) {
+    throw new AppError_default(404, "Collection not found.");
+  }
+  const products = await prisma.product.findMany({
+    where: {
+      id: { in: payload.productIds },
+      isDeleted: false
+    },
+    select: { id: true }
+  });
+  if (products.length !== payload.productIds.length) {
+    throw new AppError_default(
+      404,
+      "One or more products were not found or are deleted."
+    );
+  }
+  await prisma.productCollection.createMany({
+    data: payload.productIds.map((productId) => ({
+      collectionId: id,
+      productId
+    })),
+    skipDuplicates: true
+  });
+  return getCollectionById(id, true);
+};
+var removeProductFromCollection = async (id, productId) => {
+  const result = await prisma.productCollection.deleteMany({
+    where: {
+      collectionId: id,
+      productId
+    }
+  });
+  if (result.count === 0) {
+    throw new AppError_default(404, "Product is not in this collection.");
+  }
+  return { collectionId: id, productId };
+};
+var CollectionService = {
+  getAllCollections,
+  getAllCollectionsForAdmin,
+  getCollectionById,
+  getCollectionProducts,
+  createCollection,
+  updateCollection,
+  deleteCollection,
+  addProductsToCollection,
+  removeProductFromCollection
+};
+
+// src/app/modules/collection/collection.validation.ts
+import { z as z7 } from "zod";
+var createCollectionSchema = z7.object({
+  name: z7.string().trim().min(1, "Collection name is required").max(100),
+  slug: z7.string().trim().min(1, "Collection slug is required").max(120),
+  description: z7.string().trim().nullable().optional(),
+  imageUrl: z7.string().url().nullable().optional(),
+  isActive: z7.boolean().optional()
+});
+var updateCollectionSchema = z7.object({
+  name: z7.string().trim().min(1).max(100).optional(),
+  slug: z7.string().trim().min(1).max(120).optional(),
+  description: z7.string().trim().nullable().optional(),
+  imageUrl: z7.string().url().nullable().optional(),
+  isActive: z7.boolean().optional()
+}).refine((payload) => Object.keys(payload).length > 0, {
+  message: "At least one collection field must be provided."
+});
+var addCollectionProductsSchema = z7.object({
+  productIds: z7.array(z7.string().uuid()).min(1)
+}).refine(
+  ({ productIds }) => new Set(productIds).size === productIds.length,
+  { message: "Duplicate product IDs are not allowed." }
+);
+
+// src/app/modules/collection/collection.controller.ts
+var getAllCollections2 = catchAsync(async (req, res) => {
+  const result = await CollectionService.getAllCollections(
+    req.query
+  );
+  sendResponse(res, {
+    httpStatusCode: status18.OK,
+    success: true,
+    message: "Collections retrieved successfully.",
+    data: result.data,
+    meta: result.meta
+  });
+});
+var getAllCollectionsForAdmin2 = catchAsync(
+  async (req, res) => {
+    const result = await CollectionService.getAllCollectionsForAdmin(
+      req.query
+    );
+    sendResponse(res, {
+      httpStatusCode: status18.OK,
+      success: true,
+      message: "Collections retrieved successfully.",
+      data: result.data,
+      meta: result.meta
+    });
+  }
+);
+var getCollectionById2 = catchAsync(async (req, res) => {
+  const result = await CollectionService.getCollectionById(
+    req.params.id
+  );
+  sendResponse(res, {
+    httpStatusCode: status18.OK,
+    success: true,
+    message: "Collection retrieved successfully.",
+    data: result
+  });
+});
+var getCollectionByIdForAdmin = catchAsync(
+  async (req, res) => {
+    const result = await CollectionService.getCollectionById(
+      req.params.id,
+      true
+    );
+    sendResponse(res, {
+      httpStatusCode: status18.OK,
+      success: true,
+      message: "Collection retrieved successfully.",
+      data: result
+    });
+  }
+);
+var getCollectionProducts2 = catchAsync(
+  async (req, res) => {
+    const result = await CollectionService.getCollectionProducts(
+      req.params.id
+    );
+    sendResponse(res, {
+      httpStatusCode: status18.OK,
+      success: true,
+      message: "Collection products retrieved successfully.",
+      data: result
+    });
+  }
+);
+var createCollection2 = catchAsync(async (req, res) => {
+  const payload = createCollectionSchema.parse(req.body);
+  const result = await CollectionService.createCollection(payload);
+  sendResponse(res, {
+    httpStatusCode: status18.CREATED,
+    success: true,
+    message: "Collection created successfully.",
+    data: result
+  });
+});
+var updateCollection2 = catchAsync(async (req, res) => {
+  const payload = updateCollectionSchema.parse(req.body);
+  const result = await CollectionService.updateCollection(
+    req.params.id,
+    payload
+  );
+  sendResponse(res, {
+    httpStatusCode: status18.OK,
+    success: true,
+    message: "Collection updated successfully.",
+    data: result
+  });
+});
+var deleteCollection2 = catchAsync(async (req, res) => {
+  const result = await CollectionService.deleteCollection(
+    req.params.id
+  );
+  sendResponse(res, {
+    httpStatusCode: status18.OK,
+    success: true,
+    message: "Collection deleted successfully.",
+    data: result
+  });
+});
+var addProductsToCollection2 = catchAsync(
+  async (req, res) => {
+    const payload = addCollectionProductsSchema.parse(req.body);
+    const result = await CollectionService.addProductsToCollection(
+      req.params.id,
+      payload
+    );
+    sendResponse(res, {
+      httpStatusCode: status18.OK,
+      success: true,
+      message: "Products added to collection successfully.",
+      data: result
+    });
+  }
+);
+var removeProductFromCollection2 = catchAsync(
+  async (req, res) => {
+    const result = await CollectionService.removeProductFromCollection(
+      req.params.id,
+      req.params.productId
+    );
+    sendResponse(res, {
+      httpStatusCode: status18.OK,
+      success: true,
+      message: "Product removed from collection successfully.",
+      data: result
+    });
+  }
+);
+var CollectionController = {
+  getAllCollections: getAllCollections2,
+  getAllCollectionsForAdmin: getAllCollectionsForAdmin2,
+  getCollectionById: getCollectionById2,
+  getCollectionByIdForAdmin,
+  getCollectionProducts: getCollectionProducts2,
+  createCollection: createCollection2,
+  updateCollection: updateCollection2,
+  deleteCollection: deleteCollection2,
+  addProductsToCollection: addProductsToCollection2,
+  removeProductFromCollection: removeProductFromCollection2
+};
+
+// src/app/modules/collection/collection.routes.ts
+var router7 = Router7();
+router7.get("/", CollectionController.getAllCollections);
+router7.get(
+  "/admin/all",
+  checkAuth(UserRole.ADMIN),
+  CollectionController.getAllCollectionsForAdmin
+);
+router7.get(
+  "/admin/:id",
+  checkAuth(UserRole.ADMIN),
+  CollectionController.getCollectionByIdForAdmin
+);
+router7.get("/:id/products", CollectionController.getCollectionProducts);
+router7.get("/:id", CollectionController.getCollectionById);
+router7.post(
+  "/",
+  checkAuth(UserRole.ADMIN),
+  CollectionController.createCollection
+);
+router7.post(
+  "/:id/products",
+  checkAuth(UserRole.ADMIN),
+  CollectionController.addProductsToCollection
+);
+router7.patch(
+  "/:id",
+  checkAuth(UserRole.ADMIN),
+  CollectionController.updateCollection
+);
+router7.delete(
+  "/:id/products/:productId",
+  checkAuth(UserRole.ADMIN),
+  CollectionController.removeProductFromCollection
+);
+router7.delete(
+  "/:id",
+  checkAuth(UserRole.ADMIN),
+  CollectionController.deleteCollection
+);
+var CollectionRoutes = router7;
 
 // src/app/modules/orders/orders.routes.ts
-import { Router as Router6 } from "express";
+import { Router as Router8 } from "express";
 
 // src/app/modules/orders/orders.controller.ts
-import status17 from "http-status";
-
-// src/app/modules/orders/orders.service.ts
-import { randomUUID } from "crypto";
-import status16 from "http-status";
-var createOrder = async (userId, payload) => {
-  return prisma.$transaction(async (transaction) => {
-    const address = await transaction.address.findUnique({
-      where: { userId }
-    });
-    if (!address || address.deletedAt !== null) {
-      throw new AppError_default(
-        status16.BAD_REQUEST,
-        "Add a shipping address before placing an order."
-      );
-    }
-    const cart = await transaction.cart.findUnique({
-      where: { userId },
-      include: {
-        items: {
-          include: {
-            variant: {
-              include: {
-                product: true
-              }
-            }
-          }
-        }
-      }
-    });
-    if (!cart || cart.items.length === 0) {
-      throw new AppError_default(status16.BAD_REQUEST, "Your cart is empty.");
-    }
-    for (const item of cart.items) {
-      if (item.variant.isDeleted || item.variant.product.isDeleted || item.variant.product.status !== "ACTIVE") {
-        throw new AppError_default(
-          status16.BAD_REQUEST,
-          `${item.variant.product.name} is no longer available.`
-        );
-      }
-    }
-    const lineItems = cart.items.map((item) => {
-      const unitPriceCents = Math.round(Number(item.variant.price) * 100);
-      const totalPriceCents = unitPriceCents * item.quantity;
-      return {
-        totalPriceCents,
-        data: {
-          variantId: item.variantId,
-          productName: item.variant.product.name,
-          sku: item.variant.sku,
-          unitPrice: unitPriceCents / 100,
-          quantity: item.quantity,
-          totalPrice: totalPriceCents / 100
-        }
-      };
-    });
-    const subtotalCents = lineItems.reduce(
-      (total, item) => total + item.totalPriceCents,
-      0
-    );
-    const subtotal = subtotalCents / 100;
-    for (const item of cart.items) {
-      const stockUpdate = await transaction.productVariant.updateMany({
-        where: {
-          id: item.variantId,
-          isDeleted: false,
-          stockQuantity: { gte: item.quantity }
-        },
-        data: {
-          stockQuantity: { decrement: item.quantity }
-        }
-      });
-      if (stockUpdate.count !== 1) {
-        throw new AppError_default(
-          status16.CONFLICT,
-          `Insufficient stock for ${item.variant.product.name}.`
-        );
-      }
-    }
-    const order = await transaction.order.create({
-      data: {
-        orderNumber: `ORD-${randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase()}`,
-        userId,
-        subtotal,
-        grandTotal: subtotal,
-        shippingName: address.fullName,
-        shippingPhone: address.phone,
-        shippingAddress: [
-          address.address1,
-          address.address2,
-          address.upozila,
-          address.district
-        ].filter(Boolean).join(", "),
-        shippingCity: address.city,
-        shippingCountry: address.country,
-        items: {
-          create: lineItems.map((item) => item.data)
-        },
-        payments: {
-          create: {
-            method: payload.paymentMethod,
-            amount: subtotal
-          }
-        }
-      },
-      include: {
-        items: true,
-        payments: true
-      }
-    });
-    await transaction.cartItem.deleteMany({
-      where: { cartId: cart.id }
-    });
-    return order;
-  });
-};
-var getOrders = async (userId) => {
-  return prisma.order.findMany({
-    where: {
-      userId,
-      isDeleted: false
-    },
-    include: {
-      items: true,
-      payments: true
-    },
-    orderBy: {
-      createdAt: "desc"
-    }
-  });
-};
-var getOrder = async (userId, orderId) => {
-  const order = await prisma.order.findFirst({
-    where: {
-      id: orderId,
-      userId,
-      isDeleted: false
-    },
-    include: {
-      items: true,
-      payments: true
-    }
-  });
-  if (!order) {
-    throw new AppError_default(status16.NOT_FOUND, "Order not found.");
-  }
-  return order;
-};
-var cancelOrder = async (userId, orderId) => {
-  return prisma.$transaction(async (transaction) => {
-    const order = await transaction.order.findFirst({
-      where: {
-        id: orderId,
-        userId,
-        isDeleted: false
-      },
-      include: {
-        items: {
-          where: { isDeleted: false }
-        },
-        payments: {
-          where: { isDeleted: false }
-        }
-      }
-    });
-    if (!order) {
-      throw new AppError_default(status16.NOT_FOUND, "Order not found.");
-    }
-    if (order.status !== "PENDING") {
-      throw new AppError_default(
-        status16.CONFLICT,
-        "Only pending orders can be cancelled."
-      );
-    }
-    const cancelledPayments = await transaction.payment.updateMany({
-      where: {
-        orderId,
-        isDeleted: false,
-        status: { in: ["PENDING", "FAILED", "CANCELLED"] }
-      },
-      data: {
-        status: "CANCELLED"
-      }
-    });
-    if (cancelledPayments.count !== order.payments.length) {
-      throw new AppError_default(
-        status16.CONFLICT,
-        "Orders with paid or processing payments cannot be cancelled."
-      );
-    }
-    const cancelledOrder = await transaction.order.updateMany({
-      where: {
-        id: orderId,
-        userId,
-        isDeleted: false,
-        status: "PENDING"
-      },
-      data: {
-        status: "CANCELLED"
-      }
-    });
-    if (cancelledOrder.count !== 1) {
-      throw new AppError_default(
-        status16.CONFLICT,
-        "This order can no longer be cancelled."
-      );
-    }
-    for (const item of order.items) {
-      const restoredVariant = await transaction.productVariant.updateMany({
-        where: { id: item.variantId },
-        data: {
-          stockQuantity: { increment: item.quantity }
-        }
-      });
-      if (restoredVariant.count !== 1) {
-        throw new AppError_default(
-          status16.CONFLICT,
-          "Unable to restore inventory for this order."
-        );
-      }
-    }
-    return transaction.order.findUniqueOrThrow({
-      where: { id: orderId },
-      include: {
-        items: true,
-        payments: true
-      }
-    });
-  });
-};
-var OrdersService = {
-  createOrder,
-  getOrders,
-  getOrder,
-  cancelOrder
-};
+import status19 from "http-status";
 
 // src/app/modules/orders/orders.validation.ts
-import { z as z6 } from "zod";
-var createOrderSchema = z6.object({
-  paymentMethod: z6.enum(PaymentMethod)
+import { z as z8 } from "zod";
+var createOrderSchema = z8.object({
+  paymentMethod: z8.enum(PaymentMethod)
 });
 
 // src/app/modules/orders/orders.controller.ts
@@ -3549,11 +4283,11 @@ var createOrder2 = catchAsync(async (req, res) => {
   const payload = createOrderSchema.parse(req.body);
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status17.NOT_FOUND, "User not found.");
+    throw new AppError_default(status19.NOT_FOUND, "User not found.");
   }
   const result = await OrdersService.createOrder(userId, payload);
   sendResponse(res, {
-    httpStatusCode: status17.CREATED,
+    httpStatusCode: status19.CREATED,
     success: true,
     message: "Order created successfully.",
     data: result
@@ -3562,11 +4296,11 @@ var createOrder2 = catchAsync(async (req, res) => {
 var getOrders2 = catchAsync(async (req, res) => {
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status17.NOT_FOUND, "User not found.");
+    throw new AppError_default(status19.NOT_FOUND, "User not found.");
   }
   const result = await OrdersService.getOrders(userId);
   sendResponse(res, {
-    httpStatusCode: status17.OK,
+    httpStatusCode: status19.OK,
     success: true,
     message: "Orders retrieved successfully.",
     data: result
@@ -3575,14 +4309,14 @@ var getOrders2 = catchAsync(async (req, res) => {
 var getOrder2 = catchAsync(async (req, res) => {
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status17.NOT_FOUND, "User not found.");
+    throw new AppError_default(status19.NOT_FOUND, "User not found.");
   }
   const result = await OrdersService.getOrder(
     userId,
     req.params.orderId
   );
   sendResponse(res, {
-    httpStatusCode: status17.OK,
+    httpStatusCode: status19.OK,
     success: true,
     message: "Order retrieved successfully.",
     data: result
@@ -3591,14 +4325,14 @@ var getOrder2 = catchAsync(async (req, res) => {
 var cancelOrder2 = catchAsync(async (req, res) => {
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status17.NOT_FOUND, "User not found.");
+    throw new AppError_default(status19.NOT_FOUND, "User not found.");
   }
   const result = await OrdersService.cancelOrder(
     userId,
     req.params.orderId
   );
   sendResponse(res, {
-    httpStatusCode: status17.OK,
+    httpStatusCode: status19.OK,
     success: true,
     message: "Order cancelled successfully.",
     data: result
@@ -3612,27 +4346,27 @@ var OrdersController = {
 };
 
 // src/app/modules/orders/orders.routes.ts
-var router6 = Router6();
+var router8 = Router8();
 var authenticateUser = checkAuth(
   UserRole.USER,
   UserRole.ADMIN,
   UserRole.MODERATOR
 );
-router6.post("/", authenticateUser, OrdersController.createOrder);
-router6.get("/", authenticateUser, OrdersController.getOrders);
-router6.patch(
+router8.post("/", authenticateUser, OrdersController.createOrder);
+router8.get("/", authenticateUser, OrdersController.getOrders);
+router8.patch(
   "/:orderId/cancel",
   authenticateUser,
   OrdersController.cancelOrder
 );
-router6.get("/:orderId", authenticateUser, OrdersController.getOrder);
-var OrdersRoutes = router6;
+router8.get("/:orderId", authenticateUser, OrdersController.getOrder);
+var OrdersRoutes = router8;
 
 // src/app/modules/product/product.routes.ts
-import { Router as Router7 } from "express";
+import { Router as Router9 } from "express";
 
 // src/app/modules/product/product.controller.ts
-import status18 from "http-status";
+import status20 from "http-status";
 
 // src/app/modules/product/product.helpers.ts
 var UPLOAD_CONCURRENCY = 5;
@@ -4093,7 +4827,7 @@ var createProduct = async (payload, files = {}) => {
   let stepStart = performance.now();
   const uploadedPublicIds = [];
   try {
-    const { name, slug, description, categoryId, brandId, status: status19 } = payload;
+    const { name, slug, description, categoryId, brandId, status: status21 } = payload;
     const formattedSlug = slug.trim().toLowerCase().replace(/\s+/g, "-");
     const existingProduct = await prisma.product.findFirst({
       where: {
@@ -4191,7 +4925,7 @@ var createProduct = async (payload, files = {}) => {
             ...brandId && {
               brandId
             },
-            status: status19,
+            status: status21,
             imageAttribute: imageAttribute ?? null,
             noVariants: hasVariants ? false : true,
             productOptions: {
@@ -4943,11 +5677,11 @@ var ProductServices = {
 };
 
 // src/app/modules/product/product.validation.ts
-import { z as z7 } from "zod";
-var productOptionSchema = z7.object({
-  name: z7.string().trim().min(1, "Option name is required"),
-  values: z7.array(
-    z7.string().trim().min(1, "Option value is required")
+import { z as z9 } from "zod";
+var productOptionSchema = z9.object({
+  name: z9.string().trim().min(1, "Option name is required"),
+  values: z9.array(
+    z9.string().trim().min(1, "Option value is required")
   ).min(1, "At least one option value is required")
 }).superRefine((option, ctx) => {
   const normalized = option.values.map((v) => v.toLowerCase());
@@ -4959,29 +5693,29 @@ var productOptionSchema = z7.object({
     });
   }
 });
-var productVariantSchema = z7.object({
-  sku: z7.string().trim().min(1, "SKU is required"),
-  price: z7.coerce.number().positive("Price must be greater than 0"),
-  compareAtPrice: z7.coerce.number().positive("Compare at price must be greater than 0").nullable().optional(),
-  stockQuantity: z7.coerce.number().int("Stock quantity must be an integer").min(0, "Stock quantity cannot be negative").default(0),
-  attributes: z7.record(z7.string(), z7.string()).default({}),
-  position: z7.coerce.number().int().min(0).default(0),
+var productVariantSchema = z9.object({
+  sku: z9.string().trim().min(1, "SKU is required"),
+  price: z9.coerce.number().positive("Price must be greater than 0"),
+  compareAtPrice: z9.coerce.number().positive("Compare at price must be greater than 0").nullable().optional(),
+  stockQuantity: z9.coerce.number().int("Stock quantity must be an integer").min(0, "Stock quantity cannot be negative").default(0),
+  attributes: z9.record(z9.string(), z9.string()).default({}),
+  position: z9.coerce.number().int().min(0).default(0),
   // Selected values for this variant.
   // Example: { Color: "Black", Size: "M" }
-  optionValues: z7.record(z7.string(), z7.string()).default({})
+  optionValues: z9.record(z9.string(), z9.string()).default({})
 });
-var productImageSchema = z7.object({
-  url: z7.string().url("Invalid image URL"),
-  urlName: z7.string().trim().min(1, "Image name is required"),
-  publicId: z7.string().trim().min(1, "Image public ID is required"),
-  type: z7.string().trim().min(1, "Image type is required"),
-  position: z7.coerce.number().int().min(0).default(0),
+var productImageSchema = z9.object({
+  url: z9.string().url("Invalid image URL"),
+  urlName: z9.string().trim().min(1, "Image name is required"),
+  publicId: z9.string().trim().min(1, "Image public ID is required"),
+  type: z9.string().trim().min(1, "Image type is required"),
+  position: z9.coerce.number().int().min(0).default(0),
   // Optional assignment to an option value.
   // Used during creation before OptionValue IDs exist.
-  optionName: z7.string().trim().min(1).optional(),
-  optionValue: z7.string().trim().min(1).optional(),
+  optionName: z9.string().trim().min(1).optional(),
+  optionValue: z9.string().trim().min(1).optional(),
   // Optional grouping label.
-  groupValue: z7.string().trim().nullable().optional()
+  groupValue: z9.string().trim().nullable().optional()
 }).superRefine((image, ctx) => {
   if (Boolean(image.optionName) !== Boolean(image.optionValue)) {
     ctx.addIssue({
@@ -4991,22 +5725,22 @@ var productImageSchema = z7.object({
     });
   }
 });
-var createProductSchema = z7.object({
-  name: z7.string().trim().min(1, "Product name is required"),
-  slug: z7.string().trim().min(1, "Product slug is required"),
-  description: z7.string().trim().nullable().optional(),
-  categoryId: z7.string().uuid("Invalid category ID"),
-  brandId: z7.string().uuid("Invalid brand ID").nullable().optional(),
-  status: z7.enum(["DRAFT", "ACTIVE", "ARCHIVED"]).default("DRAFT"),
-  options: z7.array(productOptionSchema).default([]),
-  variants: z7.array(productVariantSchema).default([]),
-  images: z7.array(productImageSchema).default([]),
+var createProductSchema = z9.object({
+  name: z9.string().trim().min(1, "Product name is required"),
+  slug: z9.string().trim().min(1, "Product slug is required"),
+  description: z9.string().trim().nullable().optional(),
+  categoryId: z9.string().uuid("Invalid category ID"),
+  brandId: z9.string().uuid("Invalid brand ID").nullable().optional(),
+  status: z9.enum(["DRAFT", "ACTIVE", "ARCHIVED"]).default("DRAFT"),
+  options: z9.array(productOptionSchema).default([]),
+  variants: z9.array(productVariantSchema).default([]),
+  images: z9.array(productImageSchema).default([]),
   // for non-variant products
-  sku: z7.string().trim().min(1, "SKU is required").optional(),
-  price: z7.coerce.number().positive("Price must be greater than 0").optional(),
-  compareAtPrice: z7.coerce.number().positive("Compare at price must be greater than 0").nullable().optional(),
-  stockQuantity: z7.coerce.number().int("Stock quantity must be an integer").min(0, "Stock quantity cannot be negative").optional(),
-  attributes: z7.record(z7.string(), z7.string()).optional()
+  sku: z9.string().trim().min(1, "SKU is required").optional(),
+  price: z9.coerce.number().positive("Price must be greater than 0").optional(),
+  compareAtPrice: z9.coerce.number().positive("Compare at price must be greater than 0").nullable().optional(),
+  stockQuantity: z9.coerce.number().int("Stock quantity must be an integer").min(0, "Stock quantity cannot be negative").optional(),
+  attributes: z9.record(z9.string(), z9.string()).optional()
 }).superRefine((product, ctx) => {
   const optionNames = product.options.map(
     (o) => o.name.toLowerCase()
@@ -5065,49 +5799,49 @@ var createProductSchema = z7.object({
     }
   }
 });
-var updateProductSchema = z7.object({
-  name: z7.string().trim().min(1).optional(),
-  slug: z7.string().trim().min(1).optional(),
-  description: z7.string().trim().nullable().optional(),
-  categoryId: z7.string().uuid().optional(),
-  brandId: z7.string().uuid().nullable().optional(),
-  status: z7.enum(["DRAFT", "ACTIVE", "ARCHIVED"]).optional(),
+var updateProductSchema = z9.object({
+  name: z9.string().trim().min(1).optional(),
+  slug: z9.string().trim().min(1).optional(),
+  description: z9.string().trim().nullable().optional(),
+  categoryId: z9.string().uuid().optional(),
+  brandId: z9.string().uuid().nullable().optional(),
+  status: z9.enum(["DRAFT", "ACTIVE", "ARCHIVED"]).optional(),
   // Existing options and values should be updated
   // through an explicit nested update strategy.
-  options: z7.array(
-    z7.object({
-      id: z7.string().uuid().optional(),
-      name: z7.string().trim().min(1),
-      values: z7.array(
-        z7.object({
-          id: z7.string().optional(),
-          value: z7.string().trim().min(1)
+  options: z9.array(
+    z9.object({
+      id: z9.string().uuid().optional(),
+      name: z9.string().trim().min(1),
+      values: z9.array(
+        z9.object({
+          id: z9.string().optional(),
+          value: z9.string().trim().min(1)
         })
       ).optional()
     })
   ).optional(),
   // Variants are matched by SKU.
-  variants: z7.array(
-    z7.object({
-      sku: z7.string().trim().min(1),
-      price: z7.coerce.number().positive().optional(),
-      compareAtPrice: z7.coerce.number().positive().nullable().optional(),
-      stockQuantity: z7.coerce.number().int().min(0).optional(),
-      attributes: z7.record(z7.string(), z7.string()).optional(),
-      position: z7.coerce.number().int().min(0).optional()
+  variants: z9.array(
+    z9.object({
+      sku: z9.string().trim().min(1),
+      price: z9.coerce.number().positive().optional(),
+      compareAtPrice: z9.coerce.number().positive().nullable().optional(),
+      stockQuantity: z9.coerce.number().int().min(0).optional(),
+      attributes: z9.record(z9.string(), z9.string()).optional(),
+      position: z9.coerce.number().int().min(0).optional()
     })
   ).optional(),
-  images: z7.array(
-    z7.object({
-      id: z7.string().uuid().optional(),
-      url: z7.string().url().optional(),
-      urlName: z7.string().trim().min(1).optional(),
-      publicId: z7.string().trim().min(1).optional(),
-      type: z7.string().trim().min(1).optional(),
-      position: z7.coerce.number().int().min(0).optional(),
-      optionValueId: z7.string().optional().nullable(),
-      groupValue: z7.string().nullable().optional(),
-      isDeleted: z7.boolean().optional()
+  images: z9.array(
+    z9.object({
+      id: z9.string().uuid().optional(),
+      url: z9.string().url().optional(),
+      urlName: z9.string().trim().min(1).optional(),
+      publicId: z9.string().trim().min(1).optional(),
+      type: z9.string().trim().min(1).optional(),
+      position: z9.coerce.number().int().min(0).optional(),
+      optionValueId: z9.string().optional().nullable(),
+      groupValue: z9.string().nullable().optional(),
+      isDeleted: z9.boolean().optional()
     })
   ).optional()
 });
@@ -5121,7 +5855,7 @@ var getAllProducts2 = catchAsync(async (req, res) => {
     }
   );
   sendResponse(res, {
-    httpStatusCode: status18.OK,
+    httpStatusCode: status20.OK,
     success: true,
     message: "Products retrieved successfully",
     data: result.data,
@@ -5134,7 +5868,7 @@ var getAllProductsForAdmin = catchAsync(
       req.query
     );
     sendResponse(res, {
-      httpStatusCode: status18.OK,
+      httpStatusCode: status20.OK,
       success: true,
       message: "Products retrieved successfully",
       data: result.data,
@@ -5146,7 +5880,7 @@ var getProductById = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await ProductServices.getProductsById(id);
   sendResponse(res, {
-    httpStatusCode: status18.OK,
+    httpStatusCode: status20.OK,
     success: true,
     message: "Product retrives successfully",
     data: result
@@ -5163,7 +5897,7 @@ var createProduct2 = catchAsync(async (req, res) => {
     rawData = JSON.parse(req.body.data);
   } catch {
     throw new AppError_default(
-      status18.BAD_REQUEST,
+      status20.BAD_REQUEST,
       '"data" must be a valid JSON string.'
     );
   }
@@ -5174,7 +5908,7 @@ var createProduct2 = catchAsync(async (req, res) => {
     const field = file.fieldname;
     if (field !== "productImages" && !field.startsWith(OPTION_IMAGE_PREFIX)) {
       throw new AppError_default(
-        status18.BAD_REQUEST,
+        status20.BAD_REQUEST,
         `Unexpected file field "${field}".`
       );
     }
@@ -5182,7 +5916,7 @@ var createProduct2 = catchAsync(async (req, res) => {
   }
   const result = await ProductServices.createProduct(payload, files);
   sendResponse(res, {
-    httpStatusCode: status18.CREATED,
+    httpStatusCode: status20.CREATED,
     success: true,
     message: "Product created successfully",
     data: result
@@ -5198,7 +5932,7 @@ var updateProduct2 = catchAsync(async (req, res) => {
     rawData = JSON.parse(req.body.data);
   } catch {
     throw new AppError_default(
-      status18.BAD_REQUEST,
+      status20.BAD_REQUEST,
       '"data" must be a valid JSON string.'
     );
   }
@@ -5209,7 +5943,7 @@ var updateProduct2 = catchAsync(async (req, res) => {
     const field = file.fieldname;
     if (field !== "productImages" && !field.startsWith(OPTION_IMAGE_PREFIX)) {
       throw new AppError_default(
-        status18.BAD_REQUEST,
+        status20.BAD_REQUEST,
         `Unexpected file field "${field}".`
       );
     }
@@ -5221,7 +5955,7 @@ var updateProduct2 = catchAsync(async (req, res) => {
     files
   );
   sendResponse(res, {
-    httpStatusCode: status18.OK,
+    httpStatusCode: status20.OK,
     success: true,
     message: "Product updated successfully",
     data: result
@@ -5231,7 +5965,7 @@ var deleteProduct2 = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await ProductServices.deleteProduct(id);
   sendResponse(res, {
-    httpStatusCode: status18.OK,
+    httpStatusCode: status20.OK,
     success: true,
     message: "Product deleted successfully",
     data: result
@@ -5241,7 +5975,7 @@ var restoreProduct2 = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await ProductServices.restoreProduct(id);
   sendResponse(res, {
-    httpStatusCode: status18.OK,
+    httpStatusCode: status20.OK,
     success: true,
     message: "Product restored successfully",
     data: result
@@ -5258,39 +5992,43 @@ var ProductController = {
 };
 
 // src/app/modules/product/product.routes.ts
-var router7 = Router7();
-router7.get("/", ProductController.getAllProducts);
-router7.get(
+var router9 = Router9();
+router9.get("/", ProductController.getAllProducts);
+router9.get(
   "/admin/all",
   checkAuth(UserRole.ADMIN),
   ProductController.getAllProductsForAdmin
 );
-router7.get("/:id", ProductController.getProductById);
-router7.post("/", upload.any(), ProductController.createProduct);
-router7.patch(
+router9.get("/:id", ProductController.getProductById);
+router9.post("/", upload.any(), ProductController.createProduct);
+router9.patch(
   "/:id",
   checkAuth(UserRole.ADMIN),
   upload.any(),
   ProductController.updateProduct
 );
-router7.patch(
+router9.patch(
   "/restore/:id",
   checkAuth(UserRole.ADMIN),
   ProductController.restoreProduct
 );
-router7.delete(
+router9.delete(
   "/:id",
   checkAuth(UserRole.ADMIN),
   ProductController.deleteProduct
 );
-var ProductRoutes = router7;
+var ProductRoutes = router9;
 
 // src/app/routes/index.ts
-var routes = Router8();
+var routes = Router10();
 var moduleRoutes = [
   {
     path: "/address",
     route: AddressRoutes
+  },
+  {
+    path: "/admin",
+    route: AdminRoutes
   },
   {
     path: "/auth",
@@ -5299,6 +6037,10 @@ var moduleRoutes = [
   {
     path: "/categories",
     route: CategoryRoutes
+  },
+  {
+    path: "/collections",
+    route: CollectionRoutes
   },
   {
     path: "/brands",

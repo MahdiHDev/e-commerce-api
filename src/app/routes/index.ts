@@ -2,9 +2,11 @@ import type { Router as ExpressRouter } from "express";
 import { Router } from "express";
 import { AuthRoutes } from "../modules/auth/auth.routes";
 import { AddressRoutes } from "../modules/address/address.routes";
+import { AdminRoutes } from "../modules/admin/admin.routes";
 import { BrandRoutes } from "../modules/brand/brand.routes";
 import { CartRoutes } from "../modules/cart/cart.routes";
 import { CategoryRoutes } from "../modules/categories/categories.routes";
+import { CollectionRoutes } from "../modules/collection/collection.routes";
 import { OrdersRoutes } from "../modules/orders/orders.routes";
 import { ProductRoutes } from "../modules/product/product.routes";
 
@@ -16,12 +18,20 @@ const moduleRoutes = [
         route: AddressRoutes,
     },
     {
+        path: "/admin",
+        route: AdminRoutes,
+    },
+    {
         path: "/auth",
         route: AuthRoutes,
     },
     {
         path: "/categories",
         route: CategoryRoutes,
+    },
+    {
+        path: "/collections",
+        route: CollectionRoutes,
     },
     {
         path: "/brands",
