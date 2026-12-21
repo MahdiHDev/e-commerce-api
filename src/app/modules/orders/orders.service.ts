@@ -3,6 +3,7 @@ import status from "http-status";
 import { prisma } from "../../../lib/prisma";
 import AppError from "../../errorHelpers/AppError";
 import { CreateOrderPayload } from "./orders.validation";
+import { addOrderItemImages } from "./order.helpers";
 
 const createOrder = async (userId: string, payload: CreateOrderPayload) => {
     return prisma.$transaction(async (transaction) => {
@@ -120,7 +121,34 @@ const createOrder = async (userId: string, payload: CreateOrderPayload) => {
                 },
             },
             include: {
-                items: true,
+                items: {
+                    include: {
+                        variant: {
+                            include: {
+                                optionValues: {
+                                    include: {
+                                        optionValue: {
+                                            include: {
+                                                images: {
+                                                    where: { isDeleted: false },
+                                                    orderBy: { position: "asc" },
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                                product: {
+                                    include: {
+                                        images: {
+                                            where: { isDeleted: false },
+                                            orderBy: { position: "asc" },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
                 payments: true,
             },
         });
@@ -129,24 +157,59 @@ const createOrder = async (userId: string, payload: CreateOrderPayload) => {
             where: { cartId: cart.id },
         });
 
-        return order;
+        return {
+            ...order,
+            items: addOrderItemImages(order.items),
+        };
     });
 };
 
 const getOrders = async (userId: string) => {
-    return prisma.order.findMany({
+    const orders = await prisma.order.findMany({
         where: {
             userId,
             isDeleted: false,
         },
         include: {
-            items: true,
+            items: {
+                include: {
+                    variant: {
+                        include: {
+                            optionValues: {
+                                include: {
+                                    optionValue: {
+                                        include: {
+                                            images: {
+                                                where: { isDeleted: false },
+                                                orderBy: { position: "asc" },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                            product: {
+                                include: {
+                                    images: {
+                                        where: { isDeleted: false },
+                                        orderBy: { position: "asc" },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
             payments: true,
         },
         orderBy: {
             createdAt: "desc",
         },
     });
+
+    return orders.map((order) => ({
+        ...order,
+        items: addOrderItemImages(order.items),
+    }));
 };
 
 const getOrder = async (userId: string, orderId: string) => {
@@ -157,7 +220,34 @@ const getOrder = async (userId: string, orderId: string) => {
             isDeleted: false,
         },
         include: {
-            items: true,
+            items: {
+                include: {
+                    variant: {
+                        include: {
+                            optionValues: {
+                                include: {
+                                    optionValue: {
+                                        include: {
+                                            images: {
+                                                where: { isDeleted: false },
+                                                orderBy: { position: "asc" },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                            product: {
+                                include: {
+                                    images: {
+                                        where: { isDeleted: false },
+                                        orderBy: { position: "asc" },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
             payments: true,
         },
     });
@@ -166,7 +256,10 @@ const getOrder = async (userId: string, orderId: string) => {
         throw new AppError(status.NOT_FOUND, "Order not found.");
     }
 
-    return order;
+    return {
+        ...order,
+        items: addOrderItemImages(order.items),
+    };
 };
 
 const cancelOrder = async (userId: string, orderId: string) => {
@@ -252,13 +345,45 @@ const cancelOrder = async (userId: string, orderId: string) => {
             }
         }
 
-        return transaction.order.findUniqueOrThrow({
+        const cancelled = await transaction.order.findUniqueOrThrow({
             where: { id: orderId },
             include: {
-                items: true,
+                items: {
+                    include: {
+                        variant: {
+                            include: {
+                                optionValues: {
+                                    include: {
+                                        optionValue: {
+                                            include: {
+                                                images: {
+                                                    where: { isDeleted: false },
+                                                    orderBy: { position: "asc" },
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                                product: {
+                                    include: {
+                                        images: {
+                                            where: { isDeleted: false },
+                                            orderBy: { position: "asc" },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
                 payments: true,
             },
         });
+
+        return {
+            ...cancelled,
+            items: addOrderItemImages(cancelled.items),
+        };
     });
 };
 

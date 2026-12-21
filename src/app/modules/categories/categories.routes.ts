@@ -6,7 +6,12 @@ import { CategoryController } from "./categories.controller";
 
 const router = Router();
 
-router.get("/", checkAuth(UserRole.ADMIN), CategoryController.getAllCategory);
+router.get("/", checkAuth(), CategoryController.getAllCategory);
+router.get(
+    "/deleted",
+    checkAuth(UserRole.ADMIN),
+    CategoryController.getDeletedCategories,
+);
 router.get(
     "/:id",
     checkAuth(UserRole.ADMIN),

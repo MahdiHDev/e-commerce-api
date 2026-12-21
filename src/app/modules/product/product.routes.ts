@@ -14,6 +14,12 @@ router.get(
     ProductController.getAllProductsForAdmin,
 );
 
+router.get(
+    "/deleted",
+    checkAuth(UserRole.ADMIN),
+    ProductController.getDeletedProducts,
+);
+
 router.get("/:id", ProductController.getProductById);
 
 router.post("/", upload.any(), ProductController.createProduct);

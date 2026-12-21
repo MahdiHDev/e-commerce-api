@@ -1,6 +1,7 @@
 import status from "http-status";
 import { prisma } from "../../../lib/prisma";
 import AppError from "../../errorHelpers/AppError";
+import { resolveOrderItemImage } from "../orders/order.helpers";
 
 // ------------------------------------------
 // GET /cart
@@ -14,6 +15,21 @@ const getCart = async (userId: string) => {
                 include: {
                     variant: {
                         include: {
+                            optionValues: {
+                                include: {
+                                    optionValue: {
+                                        include: {
+                                            images: {
+                                                where: { isDeleted: false },
+                                                orderBy: { position: "asc" },
+                                            },
+                                            option: {
+                                                select: { name: true },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
                             product: {
                                 select: {
                                     id: true,
@@ -42,7 +58,31 @@ const getCart = async (userId: string) => {
         0,
     );
 
-    return { ...cart, subtotal };
+    const items = cart.items.map(({ variant, ...item }) => ({
+        ...item,
+        image: resolveOrderItemImage({ variant }),
+        variant: {
+            id: variant.id,
+            sku: variant.sku,
+            price: Number(variant.price),
+            compareAtPrice:
+                variant.compareAtPrice === null
+                    ? null
+                    : Number(variant.compareAtPrice),
+            stockQuantity: variant.stockQuantity,
+            product: {
+                id: variant.product.id,
+                name: variant.product.name,
+                slug: variant.product.slug,
+            },
+            options: variant.optionValues.map(({ optionValue }) => ({
+                name: optionValue.option.name,
+                value: optionValue.value,
+            })),
+        },
+    }));
+
+    return { ...cart, items, subtotal };
 };
 
 // ------------------------------------------

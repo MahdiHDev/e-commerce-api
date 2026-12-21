@@ -7,6 +7,7 @@ import { BrandController } from "./brand.controller";
 const router = Router();
 
 router.get("/", BrandController.getAllBrand);
+router.get("/deleted", BrandController.getDeletedBrands);
 router.get("/:id", BrandController.getBrandById);
 
 router.post(

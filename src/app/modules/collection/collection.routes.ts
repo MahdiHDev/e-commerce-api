@@ -16,6 +16,7 @@ router.get(
     checkAuth(UserRole.ADMIN),
     CollectionController.getCollectionByIdForAdmin,
 );
+router.get("/slug/:slug", CollectionController.getCollectionBySlug);
 router.get("/:id/products", CollectionController.getCollectionProducts);
 router.get("/:id", CollectionController.getCollectionById);
 

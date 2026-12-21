@@ -80,13 +80,26 @@ const getAllCollectionsForAdmin = async (query: IQueryParams) => {
     return getCollectionList(query, true);
 };
 
-const getCollectionById = async (
-    id: string,
-    includeInactive = false,
-) => {
+const getCollectionById = async (id: string, includeInactive = false) => {
     const collection = await prisma.collection.findFirst({
         where: {
             id,
+            ...(includeInactive ? {} : { isActive: true }),
+        },
+        include: collectionInclude,
+    });
+
+    if (!collection) {
+        throw new AppError(404, "Collection not found.");
+    }
+
+    return collection;
+};
+
+const getCollectionBySlug = async (slug: string, includeInactive = false) => {
+    const collection = await prisma.collection.findFirst({
+        where: {
+            slug,
             ...(includeInactive ? {} : { isActive: true }),
         },
         include: collectionInclude,
@@ -234,10 +247,7 @@ const addProductsToCollection = async (
     return getCollectionById(id, true);
 };
 
-const removeProductFromCollection = async (
-    id: string,
-    productId: string,
-) => {
+const removeProductFromCollection = async (id: string, productId: string) => {
     const result = await prisma.productCollection.deleteMany({
         where: {
             collectionId: id,
@@ -257,6 +267,7 @@ export const CollectionService = {
     getAllCollectionsForAdmin,
     getCollectionById,
     getCollectionProducts,
+    getCollectionBySlug,
     createCollection,
     updateCollection,
     deleteCollection,

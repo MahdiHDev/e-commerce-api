@@ -403,7 +403,9 @@ export const ModelName = {
   OrderItem: 'OrderItem',
   Payment: 'Payment',
   Collection: 'Collection',
-  ProductCollection: 'ProductCollection'
+  ProductCollection: 'ProductCollection',
+  BannerImage: 'BannerImage',
+  featuredCategory: 'featuredCategory'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -419,7 +421,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "session" | "account" | "verification" | "address" | "category" | "product" | "productVariant" | "productOption" | "optionValue" | "variantOptionValue" | "productImage" | "brand" | "cart" | "cartItem" | "order" | "orderItem" | "payment" | "collection" | "productCollection"
+    modelProps: "user" | "session" | "account" | "verification" | "address" | "category" | "product" | "productVariant" | "productOption" | "optionValue" | "variantOptionValue" | "productImage" | "brand" | "cart" | "cartItem" | "order" | "orderItem" | "payment" | "collection" | "productCollection" | "bannerImage" | "featuredCategory"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1903,6 +1905,154 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    BannerImage: {
+      payload: Prisma.$BannerImagePayload<ExtArgs>
+      fields: Prisma.BannerImageFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.BannerImageFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BannerImagePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.BannerImageFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BannerImagePayload>
+        }
+        findFirst: {
+          args: Prisma.BannerImageFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BannerImagePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.BannerImageFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BannerImagePayload>
+        }
+        findMany: {
+          args: Prisma.BannerImageFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BannerImagePayload>[]
+        }
+        create: {
+          args: Prisma.BannerImageCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BannerImagePayload>
+        }
+        createMany: {
+          args: Prisma.BannerImageCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.BannerImageCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BannerImagePayload>[]
+        }
+        delete: {
+          args: Prisma.BannerImageDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BannerImagePayload>
+        }
+        update: {
+          args: Prisma.BannerImageUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BannerImagePayload>
+        }
+        deleteMany: {
+          args: Prisma.BannerImageDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.BannerImageUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.BannerImageUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BannerImagePayload>[]
+        }
+        upsert: {
+          args: Prisma.BannerImageUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$BannerImagePayload>
+        }
+        aggregate: {
+          args: Prisma.BannerImageAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateBannerImage>
+        }
+        groupBy: {
+          args: Prisma.BannerImageGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.BannerImageGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.BannerImageCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.BannerImageCountAggregateOutputType> | number
+        }
+      }
+    }
+    featuredCategory: {
+      payload: Prisma.$featuredCategoryPayload<ExtArgs>
+      fields: Prisma.featuredCategoryFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.featuredCategoryFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$featuredCategoryPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.featuredCategoryFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$featuredCategoryPayload>
+        }
+        findFirst: {
+          args: Prisma.featuredCategoryFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$featuredCategoryPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.featuredCategoryFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$featuredCategoryPayload>
+        }
+        findMany: {
+          args: Prisma.featuredCategoryFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$featuredCategoryPayload>[]
+        }
+        create: {
+          args: Prisma.featuredCategoryCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$featuredCategoryPayload>
+        }
+        createMany: {
+          args: Prisma.featuredCategoryCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.featuredCategoryCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$featuredCategoryPayload>[]
+        }
+        delete: {
+          args: Prisma.featuredCategoryDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$featuredCategoryPayload>
+        }
+        update: {
+          args: Prisma.featuredCategoryUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$featuredCategoryPayload>
+        }
+        deleteMany: {
+          args: Prisma.featuredCategoryDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.featuredCategoryUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.featuredCategoryUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$featuredCategoryPayload>[]
+        }
+        upsert: {
+          args: Prisma.featuredCategoryUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$featuredCategoryPayload>
+        }
+        aggregate: {
+          args: Prisma.FeaturedCategoryAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateFeaturedCategory>
+        }
+        groupBy: {
+          args: Prisma.featuredCategoryGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FeaturedCategoryGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.featuredCategoryCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FeaturedCategoryCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -2250,6 +2400,36 @@ export const ProductCollectionScalarFieldEnum = {
 } as const
 
 export type ProductCollectionScalarFieldEnum = (typeof ProductCollectionScalarFieldEnum)[keyof typeof ProductCollectionScalarFieldEnum]
+
+
+export const BannerImageScalarFieldEnum = {
+  id: 'id',
+  url: 'url',
+  urlName: 'urlName',
+  publicId: 'publicId',
+  type: 'type',
+  position: 'position',
+  groupValue: 'groupValue',
+  isDeleted: 'isDeleted',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  deletedAt: 'deletedAt'
+} as const
+
+export type BannerImageScalarFieldEnum = (typeof BannerImageScalarFieldEnum)[keyof typeof BannerImageScalarFieldEnum]
+
+
+export const FeaturedCategoryScalarFieldEnum = {
+  id: 'id',
+  categoryId: 'categoryId',
+  position: 'position',
+  isDeleted: 'isDeleted',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  deletedAt: 'deletedAt'
+} as const
+
+export type FeaturedCategoryScalarFieldEnum = (typeof FeaturedCategoryScalarFieldEnum)[keyof typeof FeaturedCategoryScalarFieldEnum]
 
 
 export const SortOrder = {
@@ -2602,6 +2782,8 @@ export type GlobalOmitConfig = {
   payment?: Prisma.PaymentOmit
   collection?: Prisma.CollectionOmit
   productCollection?: Prisma.ProductCollectionOmit
+  bannerImage?: Prisma.BannerImageOmit
+  featuredCategory?: Prisma.featuredCategoryOmit
 }
 
 /* Types for Logging */

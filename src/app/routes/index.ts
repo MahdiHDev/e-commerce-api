@@ -3,6 +3,7 @@ import { Router } from "express";
 import { AuthRoutes } from "../modules/auth/auth.routes";
 import { AddressRoutes } from "../modules/address/address.routes";
 import { AdminRoutes } from "../modules/admin/admin.routes";
+import { BannerRoutes } from "../modules/banner/banner.routes";
 import { BrandRoutes } from "../modules/brand/brand.routes";
 import { CartRoutes } from "../modules/cart/cart.routes";
 import { CategoryRoutes } from "../modules/categories/categories.routes";
@@ -36,6 +37,10 @@ const moduleRoutes = [
     {
         path: "/brands",
         route: BrandRoutes,
+    },
+    {
+        path: "/banners",
+        route: BannerRoutes,
     },
     {
         path: "/product",

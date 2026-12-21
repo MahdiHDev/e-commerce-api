@@ -1,13 +1,10 @@
 import { Order, Prisma, User } from "../../../generated/client";
-import {
-    OrderStatus,
-    UserRole,
-    UserStatus,
-} from "../../../generated/enums";
+import { OrderStatus, UserRole, UserStatus } from "../../../generated/enums";
 import { prisma } from "../../../lib/prisma";
 import AppError from "../../errorHelpers/AppError";
 import { IQueryParams } from "../../interfaces/query.interface";
 import { QueryBuilder } from "../../utils/QueryBuilder";
+import { addOrderItemImages } from "../orders/order.helpers";
 import { OrdersService } from "../orders/orders.service";
 import {
     UpdateOrderStatusPayload,
@@ -26,7 +23,7 @@ const getAllUsers = async (query: IQueryParams) => {
         filterableFields: ["role", "status"],
     });
 
-    return queryBuilder
+    const result = await queryBuilder
         .search()
         .filter()
         .where({ isDeleted: false })
@@ -41,6 +38,8 @@ const getAllUsers = async (query: IQueryParams) => {
         .sort()
         .fields()
         .execute();
+
+    return result;
 };
 
 const updateUser = async (
@@ -96,7 +95,7 @@ const getAllOrders = async (query: IQueryParams) => {
         },
     });
 
-    return queryBuilder
+    const result = await queryBuilder
         .search()
         .filter()
         .where({ isDeleted: false })
@@ -110,6 +109,32 @@ const getAllOrders = async (query: IQueryParams) => {
             },
             items: {
                 where: { isDeleted: false },
+                include: {
+                    variant: {
+                        include: {
+                            optionValues: {
+                                include: {
+                                    optionValue: {
+                                        include: {
+                                            images: {
+                                                where: { isDeleted: false },
+                                                orderBy: { position: "asc" },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                            product: {
+                                include: {
+                                    images: {
+                                        where: { isDeleted: false },
+                                        orderBy: { position: "asc" },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
             },
             payments: {
                 where: { isDeleted: false },
@@ -119,6 +144,20 @@ const getAllOrders = async (query: IQueryParams) => {
         .sort()
         .fields()
         .execute();
+
+    return {
+        ...result,
+        data: result.data.map((order) => ({
+            ...order,
+            items: addOrderItemImages(
+                (
+                    order as Order & {
+                        items: Parameters<typeof addOrderItemImages>[0];
+                    }
+                ).items,
+            ),
+        })),
+    };
 };
 
 const updateOrderStatus = async (
@@ -142,7 +181,7 @@ const updateOrderStatus = async (
     }
 
     if (order.status === payload.status) {
-        return prisma.order.findUniqueOrThrow({
+        const unchanged = await prisma.order.findUniqueOrThrow({
             where: { id: orderId },
             include: {
                 user: {
@@ -152,10 +191,43 @@ const updateOrderStatus = async (
                         email: true,
                     },
                 },
-                items: true,
+                items: {
+                    include: {
+                        variant: {
+                            include: {
+                                optionValues: {
+                                    include: {
+                                        optionValue: {
+                                            include: {
+                                                images: {
+                                                    where: { isDeleted: false },
+                                                    orderBy: {
+                                                        position: "asc",
+                                                    },
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                                product: {
+                                    include: {
+                                        images: {
+                                            where: { isDeleted: false },
+                                            orderBy: { position: "asc" },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
                 payments: true,
             },
         });
+        return {
+            ...unchanged,
+            items: addOrderItemImages(unchanged.items),
+        };
     }
 
     if (
@@ -187,7 +259,7 @@ const updateOrderStatus = async (
         throw new AppError(409, "Order status changed; please try again.");
     }
 
-    return prisma.order.findUniqueOrThrow({
+    const updated = await prisma.order.findUniqueOrThrow({
         where: { id: orderId },
         include: {
             user: {
@@ -197,10 +269,41 @@ const updateOrderStatus = async (
                     email: true,
                 },
             },
-            items: true,
+            items: {
+                include: {
+                    variant: {
+                        include: {
+                            optionValues: {
+                                include: {
+                                    optionValue: {
+                                        include: {
+                                            images: {
+                                                where: { isDeleted: false },
+                                                orderBy: { position: "asc" },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                            product: {
+                                include: {
+                                    images: {
+                                        where: { isDeleted: false },
+                                        orderBy: { position: "asc" },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
             payments: true,
         },
     });
+    return {
+        ...updated,
+        items: addOrderItemImages(updated.items),
+    };
 };
 
 const getDashboardStats = async () => {

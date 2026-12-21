@@ -45,6 +45,7 @@ const getAllCategory = async (query: IQueryParams) => {
                     id: true,
                     name: true,
                     slug: true,
+                    imageUrl: true,
                 },
             },
             children: {
@@ -55,6 +56,7 @@ const getAllCategory = async (query: IQueryParams) => {
                     id: true,
                     name: true,
                     slug: true,
+                    imageUrl: true,
                 },
             },
         })
@@ -119,6 +121,56 @@ const getCategoryById = async (id: string) => {
             type: imageUrlType,
         },
     };
+};
+
+const getDeletedCategories = async (query: IQueryParams) => {
+    const queryBuilder = new QueryBuilder<
+        Category,
+        Prisma.CategoryWhereInput,
+        Prisma.CategoryInclude
+    >(prisma.category, query, {
+        searchableFields: categorySearchableFields,
+        filterableFields: categoryFilterableFields,
+    });
+
+    const result = await queryBuilder
+        .search()
+        .filter()
+        .where({
+            isDeleted: true,
+            // parentId: null,
+        })
+        .paginate()
+        .sort()
+        .select({
+            id: true,
+            name: true,
+            slug: true,
+            imageUrl: true,
+            createdAt: true,
+            parent: {
+                select: {
+                    id: true,
+                    name: true,
+                    slug: true,
+                    imageUrl: true,
+                },
+            },
+            children: {
+                where: {
+                    isDeleted: false,
+                },
+                select: {
+                    id: true,
+                    name: true,
+                    slug: true,
+                    imageUrl: true,
+                },
+            },
+        })
+        .execute();
+
+    return result;
 };
 
 const createCategory = async (
@@ -356,6 +408,7 @@ const restoreCategory = async (id: string) => {
 export const CategoryService = {
     getAllCategory,
     getCategoryById,
+    getDeletedCategories,
     createCategory,
     updateCategory,
     deleteCategory,

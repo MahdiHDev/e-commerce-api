@@ -28,12 +28,18 @@ import {
 } from "./product.validation";
 
 type ProductListRow = Product & {
-    images: { url: string }[];
+    images: {
+        url: string;
+        isDeleted?: boolean;
+        deletedAt?: Date | null;
+    }[];
     variants: {
         id: string;
         price: unknown; // Prisma Decimal
         compareAtPrice: unknown;
         stockQuantity: number;
+        isDeleted?: boolean;
+        deletedAt?: Date | null;
     }[];
     brand: { id: string; name: string; slug: string } | null;
     category: { id: string; name: string; slug: string };
@@ -153,6 +159,10 @@ const getAllProducts = async (
     return {
         data: products.map((product) => {
             const prices = product.variants.map((v) => Number(v.price));
+            const compareAtPrices = product.variants
+                .map((v) => v.compareAtPrice)
+                .filter((p) => p !== null)
+                .map((p) => Number(p));
             const defaultVariant =
                 product.variants.find((v) => v.stockQuantity > 0) ??
                 product.variants[0];
@@ -168,9 +178,86 @@ const getAllProducts = async (
                 image: product.images[0]?.url ?? null,
                 minPrice: prices.length ? Math.min(...prices) : null,
                 maxPrice: prices.length ? Math.max(...prices) : null,
+                minCompareAtPrice: compareAtPrices.length
+                    ? Math.min(...compareAtPrices)
+                    : null,
+                maxCompareAtPrice: compareAtPrices.length
+                    ? Math.max(...compareAtPrices)
+                    : null,
                 inStock: product.variants.some((v) => v.stockQuantity > 0),
                 isSingleVariant: product.variants.length === 1,
                 variantCount: product.variants.length,
+                defaultVariantId: defaultVariant?.id ?? null,
+            };
+        }),
+        meta: result.meta,
+    };
+};
+
+const getDeletedProducts = async (query: IQueryParams) => {
+    const queryBuilder = new QueryBuilder<
+        Product,
+        Prisma.ProductWhereInput,
+        Prisma.ProductInclude
+    >(prisma.product, query, {
+        searchableFields: productSearchableFields,
+        filterableFields: productFilterableFields,
+        relationTypes: {
+            variants: "many",
+            category: "one",
+        },
+    });
+
+    const result = await queryBuilder
+        .search()
+        .filter()
+        .where({ isDeleted: true })
+        .include({
+            images: {
+                orderBy: { position: "asc" },
+                select: { url: true, isDeleted: true, deletedAt: true },
+            },
+            variants: {
+                orderBy: { position: "asc" },
+            },
+            brand: { select: { id: true, name: true, slug: true } },
+            category: { select: { id: true, name: true, slug: true } },
+        })
+        .paginate()
+        .sort()
+        .execute();
+
+    const products = result.data as unknown as ProductListRow[];
+
+    return {
+        data: products.map((product) => {
+            const wasDeletedWithProduct = (item: {
+                isDeleted?: boolean;
+                deletedAt?: Date | null;
+            }) =>
+                !item.isDeleted ||
+                (!!product.deletedAt &&
+                    item.deletedAt?.getTime() === product.deletedAt.getTime());
+            const images = product.images.filter(wasDeletedWithProduct);
+            const variants = product.variants.filter(wasDeletedWithProduct);
+            const prices = variants.map((v) => Number(v.price));
+            const defaultVariant =
+                variants.find((v) => v.stockQuantity > 0) ?? variants[0];
+
+            return {
+                id: product.id,
+                name: product.name,
+                slug: product.slug,
+                status: product.status,
+                createdAt: product.createdAt,
+                brand: product.brand,
+                category: product.category,
+                image: images[0]?.url ?? null,
+                minPrice: prices.length ? Math.min(...prices) : null,
+                maxPrice: prices.length ? Math.max(...prices) : null,
+                inStock: variants.some((v) => v.stockQuantity > 0),
+                isSingleVariant: variants.length === 1,
+                variantCount: variants.length,
                 defaultVariantId: defaultVariant?.id ?? null,
             };
         }),
@@ -1392,6 +1479,7 @@ const restoreProduct = async (productId: string) => {
 export const ProductServices = {
     getAllProducts,
     getProductsById,
+    getDeletedProducts,
     createProduct,
     updateProduct,
     deleteProduct,

@@ -69,6 +69,19 @@ const getCollectionByIdForAdmin = catchAsync(
     },
 );
 
+const getCollectionBySlug = catchAsync(async (req: Request, res: Response) => {
+    const result = await CollectionService.getCollectionBySlug(
+        req.params.slug as string,
+    );
+
+    sendResponse(res, {
+        httpStatusCode: status.OK,
+        success: true,
+        message: "Collection retrieved successfully.",
+        data: result,
+    });
+});
+
 const getCollectionProducts = catchAsync(
     async (req: Request, res: Response) => {
         const result = await CollectionService.getCollectionProducts(
@@ -163,6 +176,7 @@ export const CollectionController = {
     getCollectionById,
     getCollectionByIdForAdmin,
     getCollectionProducts,
+    getCollectionBySlug,
     createCollection,
     updateCollection,
     deleteCollection,

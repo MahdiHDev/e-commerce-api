@@ -37,6 +37,22 @@ const getCategoryById = catchAsync(async (req: Request, res: Response) => {
     });
 });
 
+const getDeletedCategories = catchAsync(async (req: Request, res: Response) => {
+    const query = req.query;
+
+    const result = await CategoryService.getDeletedCategories(
+        query as IQueryParams,
+    );
+
+    sendResponse(res, {
+        httpStatusCode: status.OK,
+        success: true,
+        message: "Deleted Categories fetched successfully",
+        data: result.data,
+        meta: result.meta,
+    });
+});
+
 const createCategory = catchAsync(async (req: Request, res: Response) => {
     const payload = createCategorySchema.parse(JSON.parse(req.body.data));
     const files = req.files as Record<string, UploadFile[]>;
@@ -98,6 +114,7 @@ const restoreCategory = catchAsync(async (req: Request, res: Response) => {
 export const CategoryController = {
     getAllCategory,
     getCategoryById,
+    getDeletedCategories,
     createCategory,
     updateCategory,
     deleteCategory,

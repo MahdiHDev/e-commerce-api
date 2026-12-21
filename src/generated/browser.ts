@@ -117,3 +117,13 @@ export type Collection = Prisma.CollectionModel
  * 
  */
 export type ProductCollection = Prisma.ProductCollectionModel
+/**
+ * Model BannerImage
+ * 
+ */
+export type BannerImage = Prisma.BannerImageModel
+/**
+ * Model featuredCategory
+ * 
+ */
+export type featuredCategory = Prisma.featuredCategoryModel

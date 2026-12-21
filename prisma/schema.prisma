@@ -171,7 +171,8 @@ model Category {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  products Product[]
+  products           Product[]
+  featuredCategories featuredCategory[]
 
   @@index([parentId])
 }
@@ -468,4 +469,37 @@ model ProductCollection {
 
   @@id([productId, collectionId])
   @@index([collectionId])
+}
+
+model BannerImage {
+  id String @id @default(uuid())
+
+  url      String
+  urlName  String
+  publicId String
+  type     String
+
+  position   Int     @default(0)
+  groupValue String?
+
+  isDeleted Boolean @default(false)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+}
+
+model featuredCategory {
+  id String @id @default(uuid())
+
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id])
+
+  position Int @default(0)
+
+  isDeleted Boolean @default(false)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
 }

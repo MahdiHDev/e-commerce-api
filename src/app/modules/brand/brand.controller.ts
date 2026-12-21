@@ -21,6 +21,20 @@ const getAllBrand = catchAsync(async (req: Request, res: Response) => {
     });
 });
 
+const getDeletedBrands = catchAsync(async (req: Request, res: Response) => {
+    const query = req.query;
+
+    const result = await BrandServices.getDeletedBrands(query as IQueryParams);
+
+    sendResponse(res, {
+        httpStatusCode: status.OK,
+        success: true,
+        message: "Deleted Brands fetched successfully",
+        data: result.data,
+        meta: result.meta,
+    });
+});
+
 const getBrandById = catchAsync(async (req: Request, res: Response) => {
     const { id } = req.params;
 
@@ -95,6 +109,7 @@ const restoreBrand = catchAsync(async (req: Request, res: Response) => {
 
 export const BrandController = {
     getAllBrand,
+    getDeletedBrands,
     getBrandById,
     createBrand,
     updateBrand,

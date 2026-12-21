@@ -12,6 +12,9 @@ export const CloudinaryFolders = {
     category: {
         categoryImg: `${ROOT}/categories/categoryImg`,
     },
+    banner: {
+        bannerImage: `${ROOT}/banners/bannerImages`,
+    },
     student: {
         profile: `${ROOT}/students/profile`,
         studentSign: `${ROOT}/students/studentSign`,

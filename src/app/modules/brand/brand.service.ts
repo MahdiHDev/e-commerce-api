@@ -58,6 +58,45 @@ const getAllBrand = async (query: IQueryParams) => {
     };
 };
 
+const getDeletedBrands = async (query: IQueryParams) => {
+    const queryBuilder = new QueryBuilder<
+        Brand,
+        Prisma.BrandWhereInput,
+        Prisma.BrandInclude
+    >(prisma.brand, query, {
+        searchableFields: brandSearchableFields,
+        filterableFields: brandFilterableFields,
+    });
+
+    const result = await queryBuilder
+        .search()
+        .filter()
+        .where({
+            isDeleted: true,
+        })
+        .include({
+            _count: {
+                select: {
+                    products: true,
+                },
+            },
+        })
+        .paginate()
+        .sort()
+        .fields()
+        .execute();
+
+    const brands = result.data as unknown as BrandWithCount[];
+
+    return {
+        data: brands.map(({ _count, ...brand }) => ({
+            ...brand,
+            products: _count.products,
+        })),
+        meta: result.meta,
+    };
+};
+
 const getBrandbyId = async (id: string) => {
     const result = await prisma.brand.findFirst({
         where: {
@@ -305,6 +344,7 @@ const restoreBrand = async (id: string) => {
 
 export const BrandServices = {
     getAllBrand,
+    getDeletedBrands,
     getBrandbyId,
     createBrand,
     updateBrand,

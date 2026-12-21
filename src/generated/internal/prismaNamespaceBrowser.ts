@@ -70,7 +70,9 @@ export const ModelName = {
   OrderItem: 'OrderItem',
   Payment: 'Payment',
   Collection: 'Collection',
-  ProductCollection: 'ProductCollection'
+  ProductCollection: 'ProductCollection',
+  BannerImage: 'BannerImage',
+  featuredCategory: 'featuredCategory'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -397,6 +399,36 @@ export const ProductCollectionScalarFieldEnum = {
 } as const
 
 export type ProductCollectionScalarFieldEnum = (typeof ProductCollectionScalarFieldEnum)[keyof typeof ProductCollectionScalarFieldEnum]
+
+
+export const BannerImageScalarFieldEnum = {
+  id: 'id',
+  url: 'url',
+  urlName: 'urlName',
+  publicId: 'publicId',
+  type: 'type',
+  position: 'position',
+  groupValue: 'groupValue',
+  isDeleted: 'isDeleted',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  deletedAt: 'deletedAt'
+} as const
+
+export type BannerImageScalarFieldEnum = (typeof BannerImageScalarFieldEnum)[keyof typeof BannerImageScalarFieldEnum]
+
+
+export const FeaturedCategoryScalarFieldEnum = {
+  id: 'id',
+  categoryId: 'categoryId',
+  position: 'position',
+  isDeleted: 'isDeleted',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  deletedAt: 'deletedAt'
+} as const
+
+export type FeaturedCategoryScalarFieldEnum = (typeof FeaturedCategoryScalarFieldEnum)[keyof typeof FeaturedCategoryScalarFieldEnum]
 
 
 export const SortOrder = {

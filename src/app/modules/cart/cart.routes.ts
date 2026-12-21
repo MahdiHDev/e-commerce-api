@@ -10,6 +10,7 @@ router.get(
     checkAuth(UserRole.USER, UserRole.ADMIN, UserRole.MODERATOR),
     CartControllers.getCart,
 );
+
 router.post(
     "/items",
     checkAuth(UserRole.ADMIN, UserRole.USER, UserRole.MODERATOR),

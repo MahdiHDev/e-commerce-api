@@ -2345,6 +2345,20 @@ var QueryBuilder = class {
   }
 };
 
+// src/app/modules/orders/order.helpers.ts
+var resolveOrderItemImage = (item) => {
+  const groupedImages = (item.variant?.optionValues ?? []).flatMap(({ optionValue }) => optionValue?.images ?? []).filter((image) => image.isDeleted !== true).sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+  if (groupedImages[0]) {
+    return groupedImages[0].url;
+  }
+  const productImage = (item.variant?.product?.images ?? []).filter((image) => image.isDeleted !== true).sort((a, b) => (a.position ?? 0) - (b.position ?? 0))[0];
+  return productImage?.url ?? null;
+};
+var addOrderItemImages = (items) => (items ?? []).map(({ variant: _variant, ...item }) => ({
+  ...item,
+  image: resolveOrderItemImage({ variant: _variant ?? null })
+}));
+
 // src/app/modules/orders/orders.service.ts
 import { randomUUID } from "crypto";
 import status12 from "http-status";
@@ -2449,30 +2463,91 @@ var createOrder = async (userId, payload) => {
         }
       },
       include: {
-        items: true,
+        items: {
+          include: {
+            variant: {
+              include: {
+                optionValues: {
+                  include: {
+                    optionValue: {
+                      include: {
+                        images: {
+                          where: { isDeleted: false },
+                          orderBy: { position: "asc" }
+                        }
+                      }
+                    }
+                  }
+                },
+                product: {
+                  include: {
+                    images: {
+                      where: { isDeleted: false },
+                      orderBy: { position: "asc" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         payments: true
       }
     });
     await transaction.cartItem.deleteMany({
       where: { cartId: cart.id }
     });
-    return order;
+    return {
+      ...order,
+      items: addOrderItemImages(order.items)
+    };
   });
 };
 var getOrders = async (userId) => {
-  return prisma.order.findMany({
+  const orders = await prisma.order.findMany({
     where: {
       userId,
       isDeleted: false
     },
     include: {
-      items: true,
+      items: {
+        include: {
+          variant: {
+            include: {
+              optionValues: {
+                include: {
+                  optionValue: {
+                    include: {
+                      images: {
+                        where: { isDeleted: false },
+                        orderBy: { position: "asc" }
+                      }
+                    }
+                  }
+                }
+              },
+              product: {
+                include: {
+                  images: {
+                    where: { isDeleted: false },
+                    orderBy: { position: "asc" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       payments: true
     },
     orderBy: {
       createdAt: "desc"
     }
   });
+  return orders.map((order) => ({
+    ...order,
+    items: addOrderItemImages(order.items)
+  }));
 };
 var getOrder = async (userId, orderId) => {
   const order = await prisma.order.findFirst({
@@ -2482,14 +2557,44 @@ var getOrder = async (userId, orderId) => {
       isDeleted: false
     },
     include: {
-      items: true,
+      items: {
+        include: {
+          variant: {
+            include: {
+              optionValues: {
+                include: {
+                  optionValue: {
+                    include: {
+                      images: {
+                        where: { isDeleted: false },
+                        orderBy: { position: "asc" }
+                      }
+                    }
+                  }
+                }
+              },
+              product: {
+                include: {
+                  images: {
+                    where: { isDeleted: false },
+                    orderBy: { position: "asc" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       payments: true
     }
   });
   if (!order) {
     throw new AppError_default(status12.NOT_FOUND, "Order not found.");
   }
-  return order;
+  return {
+    ...order,
+    items: addOrderItemImages(order.items)
+  };
 };
 var cancelOrder = async (userId, orderId) => {
   return prisma.$transaction(async (transaction) => {
@@ -2564,13 +2669,44 @@ var cancelOrder = async (userId, orderId) => {
         );
       }
     }
-    return transaction.order.findUniqueOrThrow({
+    const cancelled = await transaction.order.findUniqueOrThrow({
       where: { id: orderId },
       include: {
-        items: true,
+        items: {
+          include: {
+            variant: {
+              include: {
+                optionValues: {
+                  include: {
+                    optionValue: {
+                      include: {
+                        images: {
+                          where: { isDeleted: false },
+                          orderBy: { position: "asc" }
+                        }
+                      }
+                    }
+                  }
+                },
+                product: {
+                  include: {
+                    images: {
+                      where: { isDeleted: false },
+                      orderBy: { position: "asc" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         payments: true
       }
     });
+    return {
+      ...cancelled,
+      items: addOrderItemImages(cancelled.items)
+    };
   });
 };
 var OrdersService = {
@@ -2587,13 +2723,14 @@ var getAllUsers = async (query) => {
     searchableFields: ["name", "email"],
     filterableFields: ["role", "status"]
   });
-  return queryBuilder.search().filter().where({ isDeleted: false }).include({
+  const result = await queryBuilder.search().filter().where({ isDeleted: false }).include({
     _count: {
       select: {
         orders: true
       }
     }
   }).paginate().sort().fields().execute();
+  return result;
 };
 var updateUser = async (userId, actingAdminId, payload) => {
   const user = await prisma.user.findFirst({
@@ -2630,7 +2767,7 @@ var getAllOrders = async (query) => {
       user: "one"
     }
   });
-  return queryBuilder.search().filter().where({ isDeleted: false }).include({
+  const result = await queryBuilder.search().filter().where({ isDeleted: false }).include({
     user: {
       select: {
         id: true,
@@ -2639,12 +2776,47 @@ var getAllOrders = async (query) => {
       }
     },
     items: {
-      where: { isDeleted: false }
+      where: { isDeleted: false },
+      include: {
+        variant: {
+          include: {
+            optionValues: {
+              include: {
+                optionValue: {
+                  include: {
+                    images: {
+                      where: { isDeleted: false },
+                      orderBy: { position: "asc" }
+                    }
+                  }
+                }
+              }
+            },
+            product: {
+              include: {
+                images: {
+                  where: { isDeleted: false },
+                  orderBy: { position: "asc" }
+                }
+              }
+            }
+          }
+        }
+      }
     },
     payments: {
       where: { isDeleted: false }
     }
   }).paginate().sort().fields().execute();
+  return {
+    ...result,
+    data: result.data.map((order) => ({
+      ...order,
+      items: addOrderItemImages(
+        order.items
+      )
+    }))
+  };
 };
 var updateOrderStatus = async (orderId, payload) => {
   const order = await prisma.order.findFirst({
@@ -2662,7 +2834,7 @@ var updateOrderStatus = async (orderId, payload) => {
     throw new AppError_default(404, "Order not found.");
   }
   if (order.status === payload.status) {
-    return prisma.order.findUniqueOrThrow({
+    const unchanged = await prisma.order.findUniqueOrThrow({
       where: { id: orderId },
       include: {
         user: {
@@ -2672,10 +2844,43 @@ var updateOrderStatus = async (orderId, payload) => {
             email: true
           }
         },
-        items: true,
+        items: {
+          include: {
+            variant: {
+              include: {
+                optionValues: {
+                  include: {
+                    optionValue: {
+                      include: {
+                        images: {
+                          where: { isDeleted: false },
+                          orderBy: {
+                            position: "asc"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                product: {
+                  include: {
+                    images: {
+                      where: { isDeleted: false },
+                      orderBy: { position: "asc" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         payments: true
       }
     });
+    return {
+      ...unchanged,
+      items: addOrderItemImages(unchanged.items)
+    };
   }
   if (order.status === OrderStatus.CANCELLED || order.status === OrderStatus.REFUNDED) {
     throw new AppError_default(
@@ -2699,7 +2904,7 @@ var updateOrderStatus = async (orderId, payload) => {
   if (result.count !== 1) {
     throw new AppError_default(409, "Order status changed; please try again.");
   }
-  return prisma.order.findUniqueOrThrow({
+  const updated = await prisma.order.findUniqueOrThrow({
     where: { id: orderId },
     include: {
       user: {
@@ -2709,10 +2914,41 @@ var updateOrderStatus = async (orderId, payload) => {
           email: true
         }
       },
-      items: true,
+      items: {
+        include: {
+          variant: {
+            include: {
+              optionValues: {
+                include: {
+                  optionValue: {
+                    include: {
+                      images: {
+                        where: { isDeleted: false },
+                        orderBy: { position: "asc" }
+                      }
+                    }
+                  }
+                }
+              },
+              product: {
+                include: {
+                  images: {
+                    where: { isDeleted: false },
+                    orderBy: { position: "asc" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       payments: true
     }
   });
+  return {
+    ...updated,
+    items: addOrderItemImages(updated.items)
+  };
 };
 var getDashboardStats = async () => {
   const [
@@ -3015,6 +3251,29 @@ var getAllBrand = async (query) => {
     meta: result.meta
   };
 };
+var getDeletedBrands = async (query) => {
+  const queryBuilder = new QueryBuilder(prisma.brand, query, {
+    searchableFields: brandSearchableFields,
+    filterableFields: brandFilterableFields
+  });
+  const result = await queryBuilder.search().filter().where({
+    isDeleted: true
+  }).include({
+    _count: {
+      select: {
+        products: true
+      }
+    }
+  }).paginate().sort().fields().execute();
+  const brands = result.data;
+  return {
+    data: brands.map(({ _count, ...brand }) => ({
+      ...brand,
+      products: _count.products
+    })),
+    meta: result.meta
+  };
+};
 var getBrandbyId = async (id) => {
   const result = await prisma.brand.findFirst({
     where: {
@@ -3197,6 +3456,7 @@ var restoreBrand = async (id) => {
 };
 var BrandServices = {
   getAllBrand,
+  getDeletedBrands,
   getBrandbyId,
   createBrand,
   updateBrand,
@@ -3225,6 +3485,17 @@ var getAllBrand2 = catchAsync(async (req, res) => {
     httpStatusCode: status14.OK,
     success: true,
     message: "Brands fetched successfully",
+    data: result.data,
+    meta: result.meta
+  });
+});
+var getDeletedBrands2 = catchAsync(async (req, res) => {
+  const query = req.query;
+  const result = await BrandServices.getDeletedBrands(query);
+  sendResponse(res, {
+    httpStatusCode: status14.OK,
+    success: true,
+    message: "Deleted Brands fetched successfully",
     data: result.data,
     meta: result.meta
   });
@@ -3288,6 +3559,7 @@ var restoreBrand2 = catchAsync(async (req, res) => {
 });
 var BrandController = {
   getAllBrand: getAllBrand2,
+  getDeletedBrands: getDeletedBrands2,
   getBrandById,
   createBrand: createBrand2,
   updateBrand: updateBrand2,
@@ -3298,6 +3570,7 @@ var BrandController = {
 // src/app/modules/brand/brand.routes.ts
 var router4 = Router4();
 router4.get("/", BrandController.getAllBrand);
+router4.get("/deleted", BrandController.getDeletedBrands);
 router4.get("/:id", BrandController.getBrandById);
 router4.post(
   "/",
@@ -3345,6 +3618,21 @@ var getCart = async (userId) => {
         include: {
           variant: {
             include: {
+              optionValues: {
+                include: {
+                  optionValue: {
+                    include: {
+                      images: {
+                        where: { isDeleted: false },
+                        orderBy: { position: "asc" }
+                      },
+                      option: {
+                        select: { name: true }
+                      }
+                    }
+                  }
+                }
+              },
               product: {
                 select: {
                   id: true,
@@ -3370,7 +3658,27 @@ var getCart = async (userId) => {
     (sum, item) => sum + Number(item.variant.price) * item.quantity,
     0
   );
-  return { ...cart, subtotal };
+  const items = cart.items.map(({ variant, ...item }) => ({
+    ...item,
+    image: resolveOrderItemImage({ variant }),
+    variant: {
+      id: variant.id,
+      sku: variant.sku,
+      price: Number(variant.price),
+      compareAtPrice: variant.compareAtPrice === null ? null : Number(variant.compareAtPrice),
+      stockQuantity: variant.stockQuantity,
+      product: {
+        id: variant.product.id,
+        name: variant.product.name,
+        slug: variant.product.slug
+      },
+      options: variant.optionValues.map(({ optionValue }) => ({
+        name: optionValue.option.name,
+        value: optionValue.value
+      }))
+    }
+  }));
+  return { ...cart, items, subtotal };
 };
 var addItem = async (userId, payload) => {
   const { variantId } = payload;
@@ -3605,7 +3913,8 @@ var getAllCategory = async (query) => {
       select: {
         id: true,
         name: true,
-        slug: true
+        slug: true,
+        imageUrl: true
       }
     },
     children: {
@@ -3615,7 +3924,8 @@ var getAllCategory = async (query) => {
       select: {
         id: true,
         name: true,
-        slug: true
+        slug: true,
+        imageUrl: true
       }
     }
   }).execute();
@@ -3674,6 +3984,42 @@ var getCategoryById = async (id) => {
       type: imageUrlType
     }
   };
+};
+var getDeletedCategories = async (query) => {
+  const queryBuilder = new QueryBuilder(prisma.category, query, {
+    searchableFields: categorySearchableFields,
+    filterableFields: categoryFilterableFields
+  });
+  const result = await queryBuilder.search().filter().where({
+    isDeleted: true
+    // parentId: null,
+  }).paginate().sort().select({
+    id: true,
+    name: true,
+    slug: true,
+    imageUrl: true,
+    createdAt: true,
+    parent: {
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        imageUrl: true
+      }
+    },
+    children: {
+      where: {
+        isDeleted: false
+      },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        imageUrl: true
+      }
+    }
+  }).execute();
+  return result;
 };
 var createCategory = async (payload, files) => {
   const { parentId, slug, name } = payload;
@@ -3848,6 +4194,7 @@ var restoreCategory = async (id) => {
 var CategoryService = {
   getAllCategory,
   getCategoryById,
+  getDeletedCategories,
   createCategory,
   updateCategory,
   deleteCategory,
@@ -3887,6 +4234,19 @@ var getCategoryById2 = catchAsync(async (req, res) => {
     success: true,
     message: "Category by Id fetched successfully",
     data: result
+  });
+});
+var getDeletedCategories2 = catchAsync(async (req, res) => {
+  const query = req.query;
+  const result = await CategoryService.getDeletedCategories(
+    query
+  );
+  sendResponse(res, {
+    httpStatusCode: status17.OK,
+    success: true,
+    message: "Deleted Categories fetched successfully",
+    data: result.data,
+    meta: result.meta
   });
 });
 var createCategory2 = catchAsync(async (req, res) => {
@@ -3939,6 +4299,7 @@ var restoreCategory2 = catchAsync(async (req, res) => {
 var CategoryController = {
   getAllCategory: getAllCategory2,
   getCategoryById: getCategoryById2,
+  getDeletedCategories: getDeletedCategories2,
   createCategory: createCategory2,
   updateCategory: updateCategory2,
   deleteCategory: deleteCategory2,
@@ -3947,7 +4308,12 @@ var CategoryController = {
 
 // src/app/modules/categories/categories.routes.ts
 var router6 = Router6();
-router6.get("/", checkAuth(UserRole.ADMIN), CategoryController.getAllCategory);
+router6.get("/", checkAuth(), CategoryController.getAllCategory);
+router6.get(
+  "/deleted",
+  checkAuth(UserRole.ADMIN),
+  CategoryController.getDeletedCategories
+);
 router6.get(
   "/:id",
   checkAuth(UserRole.ADMIN),
@@ -4831,6 +5197,7 @@ var getAllProducts = async (query, options = {}) => {
   return {
     data: products.map((product) => {
       const prices = product.variants.map((v) => Number(v.price));
+      const compareAtPrices = product.variants.map((v) => v.compareAtPrice).filter((p) => p !== null).map((p) => Number(p));
       const defaultVariant = product.variants.find((v) => v.stockQuantity > 0) ?? product.variants[0];
       return {
         id: product.id,
@@ -4843,9 +5210,59 @@ var getAllProducts = async (query, options = {}) => {
         image: product.images[0]?.url ?? null,
         minPrice: prices.length ? Math.min(...prices) : null,
         maxPrice: prices.length ? Math.max(...prices) : null,
+        minCompareAtPrice: compareAtPrices.length ? Math.min(...compareAtPrices) : null,
+        maxCompareAtPrice: compareAtPrices.length ? Math.max(...compareAtPrices) : null,
         inStock: product.variants.some((v) => v.stockQuantity > 0),
         isSingleVariant: product.variants.length === 1,
         variantCount: product.variants.length,
+        defaultVariantId: defaultVariant?.id ?? null
+      };
+    }),
+    meta: result.meta
+  };
+};
+var getDeletedProducts = async (query) => {
+  const queryBuilder = new QueryBuilder(prisma.product, query, {
+    searchableFields: productSearchableFields,
+    filterableFields: productFilterableFields,
+    relationTypes: {
+      variants: "many",
+      category: "one"
+    }
+  });
+  const result = await queryBuilder.search().filter().where({ isDeleted: true }).include({
+    images: {
+      orderBy: { position: "asc" },
+      select: { url: true, isDeleted: true, deletedAt: true }
+    },
+    variants: {
+      orderBy: { position: "asc" }
+    },
+    brand: { select: { id: true, name: true, slug: true } },
+    category: { select: { id: true, name: true, slug: true } }
+  }).paginate().sort().execute();
+  const products = result.data;
+  return {
+    data: products.map((product) => {
+      const wasDeletedWithProduct = (item) => !item.isDeleted || !!product.deletedAt && item.deletedAt?.getTime() === product.deletedAt.getTime();
+      const images = product.images.filter(wasDeletedWithProduct);
+      const variants = product.variants.filter(wasDeletedWithProduct);
+      const prices = variants.map((v) => Number(v.price));
+      const defaultVariant = variants.find((v) => v.stockQuantity > 0) ?? variants[0];
+      return {
+        id: product.id,
+        name: product.name,
+        slug: product.slug,
+        status: product.status,
+        createdAt: product.createdAt,
+        brand: product.brand,
+        category: product.category,
+        image: images[0]?.url ?? null,
+        minPrice: prices.length ? Math.min(...prices) : null,
+        maxPrice: prices.length ? Math.max(...prices) : null,
+        inStock: variants.some((v) => v.stockQuantity > 0),
+        isSingleVariant: variants.length === 1,
+        variantCount: variants.length,
         defaultVariantId: defaultVariant?.id ?? null
       };
     }),
@@ -5776,6 +6193,7 @@ var restoreProduct = async (productId) => {
 var ProductServices = {
   getAllProducts,
   getProductsById,
+  getDeletedProducts,
   createProduct,
   updateProduct,
   deleteProduct,
@@ -5982,6 +6400,18 @@ var getAllProductsForAdmin = catchAsync(
     });
   }
 );
+var getDeletedProducts2 = catchAsync(async (req, res) => {
+  const result = await ProductServices.getDeletedProducts(
+    req.query
+  );
+  sendResponse(res, {
+    httpStatusCode: status20.OK,
+    success: true,
+    message: "Deleted products retrieved successfully",
+    data: result.data,
+    meta: result.meta
+  });
+});
 var getProductById = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await ProductServices.getProductsById(id);
@@ -6090,6 +6520,7 @@ var restoreProduct2 = catchAsync(async (req, res) => {
 var ProductController = {
   getAllProducts: getAllProducts2,
   getAllProductsForAdmin,
+  getDeletedProducts: getDeletedProducts2,
   getProductById,
   createProduct: createProduct2,
   updateProduct: updateProduct2,
@@ -6104,6 +6535,11 @@ router9.get(
   "/admin/all",
   checkAuth(UserRole.ADMIN),
   ProductController.getAllProductsForAdmin
+);
+router9.get(
+  "/deleted",
+  checkAuth(UserRole.ADMIN),
+  ProductController.getDeletedProducts
 );
 router9.get("/:id", ProductController.getProductById);
 router9.post("/", upload.any(), ProductController.createProduct);

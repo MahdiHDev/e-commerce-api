@@ -44,6 +44,21 @@ const getAllProductsForAdmin = catchAsync(
     },
 );
 
+const getDeletedProducts = catchAsync(async (req: Request, res: Response) => {
+    // admin panel: only deleted products
+    const result = await ProductServices.getDeletedProducts(
+        req.query as IQueryParams,
+    );
+
+    sendResponse(res, {
+        httpStatusCode: status.OK,
+        success: true,
+        message: "Deleted products retrieved successfully",
+        data: result.data,
+        meta: result.meta,
+    });
+});
+
 const getProductById = catchAsync(async (req: Request, res: Response) => {
     const { id } = req.params;
 
@@ -190,6 +205,7 @@ const restoreProduct = catchAsync(async (req: Request, res: Response) => {
 export const ProductController = {
     getAllProducts,
     getAllProductsForAdmin,
+    getDeletedProducts,
     getProductById,
     createProduct,
     updateProduct,
