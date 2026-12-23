@@ -173,6 +173,80 @@ const getDeletedCategories = async (query: IQueryParams) => {
     return result;
 };
 
+const getDeletedFeaturedCategories = async () => {
+    const deletedFeaturedCategories = await prisma.featuredCategory.findMany({
+        where: {
+            isDeleted: true,
+            category: {
+                is: {
+                    isDeleted: false,
+                },
+            },
+        },
+        orderBy: {
+            position: "asc",
+        },
+        select: {
+            id: true,
+            categoryId: true,
+            position: true,
+            category: {
+                select: {
+                    name: true,
+                    slug: true,
+                    imageUrl: true,
+                },
+            },
+        },
+    });
+
+    return deletedFeaturedCategories.map((featuredCategory) => ({
+        id: featuredCategory.id,
+        categoryId: featuredCategory.categoryId,
+        position: featuredCategory.position,
+        name: featuredCategory.category.name,
+        slug: featuredCategory.category.slug,
+        imageUrl: featuredCategory.category.imageUrl,
+    }));
+};
+
+const getFeaturedCategories = async () => {
+    const featuredCategories = await prisma.featuredCategory.findMany({
+        where: {
+            isDeleted: false,
+            category: {
+                is: {
+                    isDeleted: false,
+                },
+            },
+        },
+        orderBy: {
+            position: "asc",
+        },
+        select: {
+            id: true,
+            position: true,
+            category: {
+                select: {
+                    id: true,
+                    name: true,
+                    slug: true,
+                    imageUrl: true,
+                },
+            },
+        },
+    });
+
+    return featuredCategories.map((featuredCategory) => ({
+        id: featuredCategory.id,
+        categoryId: featuredCategory.category.id,
+        position: featuredCategory.position,
+        name: featuredCategory.category.name,
+        slug: featuredCategory.category.slug,
+        imageUrl: featuredCategory.category.imageUrl,
+    }));
+};
+
 const createCategory = async (
     payload: CreateCategoryPayload,
     files?: Record<string, UploadFile[]>,
@@ -247,6 +321,50 @@ const createCategory = async (
 
         throw error;
     }
+};
+
+const createFeaturedCategory = async (categoryId: string[]) => {
+    const existingFeaturedCategories = await prisma.featuredCategory.findMany({
+        where: {
+            categoryId: {
+                in: categoryId,
+            },
+            isDeleted: false,
+        },
+    });
+
+    if (existingFeaturedCategories.length > 0) {
+        const existingCategoryIds = existingFeaturedCategories.map(
+            (fc) => fc.categoryId,
+        );
+        throw new AppError(
+            409,
+            `Featured categories already exist for category IDs: ${existingCategoryIds.join(
+                ", ",
+            )}`,
+        );
+    }
+
+    const lastPosition = await prisma.featuredCategory.findFirst({
+        where: { isDeleted: false },
+        orderBy: { position: "desc" },
+        select: { position: true },
+    });
+
+    const firstPosition = (lastPosition?.position ?? -1) + 1;
+
+    const featuredCategoriesData = categoryId.map((id, index) => ({
+        categoryId: id,
+        position: firstPosition + index,
+    }));
+
+    return await prisma.$transaction(
+        featuredCategoriesData.map((data) =>
+            prisma.featuredCategory.create({
+                data,
+            }),
+        ),
+    );
 };
 
 const updateCategory = async (
@@ -359,6 +477,40 @@ const updateCategory = async (
     return updatedCategory;
 };
 
+const updateFeaturedCategoryPositions = async (
+    positions: number[],
+): Promise<void> => {
+    const featuredCategories = await prisma.featuredCategory.findMany({
+        where: { isDeleted: false },
+        orderBy: { position: "asc" },
+    });
+
+    if (positions.length !== featuredCategories.length) {
+        throw new AppError(
+            400,
+            "Provide one position for each existing featured category.",
+        );
+    }
+
+    const updates = featuredCategories.map((featuredCategory, index) => {
+        const position = positions[index];
+
+        if (position === undefined) {
+            throw new AppError(
+                400,
+                "Provide one position for each existing featured category.",
+            );
+        }
+
+        return prisma.featuredCategory.update({
+            where: { id: featuredCategory.id },
+            data: { position },
+        });
+    });
+
+    await prisma.$transaction(updates);
+};
+
 const deleteCategory = async (id: string) => {
     // Check if category exists
     const existingCategory = await prisma.category.findFirst({
@@ -371,6 +523,29 @@ const deleteCategory = async (id: string) => {
 
     const result = await prisma.category.update({
         where: { id },
+        data: {
+            isDeleted: true,
+            deletedAt: new Date(),
+        },
+    });
+
+    return result;
+};
+
+const deleteFeaturedCategory = async (categoryId: string) => {
+    const existingFeaturedCategory = await prisma.featuredCategory.findFirst({
+        where: {
+            categoryId,
+            isDeleted: false,
+        },
+    });
+
+    if (!existingFeaturedCategory) {
+        throw new AppError(404, "Featured category not found");
+    }
+
+    const result = await prisma.featuredCategory.update({
+        where: { id: existingFeaturedCategory.id },
         data: {
             isDeleted: true,
             deletedAt: new Date(),
@@ -405,12 +580,45 @@ const restoreCategory = async (id: string) => {
     return result;
 };
 
+const restoreFeaturedCategory = async (categoryId: string) => {
+    const existingFeaturedCategory = await prisma.featuredCategory.findFirst({
+        where: {
+            categoryId,
+        },
+    });
+
+    if (!existingFeaturedCategory) {
+        throw new AppError(404, "Featured category not found");
+    }
+
+    // check if featured category is already active
+    if (!existingFeaturedCategory.isDeleted) {
+        throw new AppError(400, "Featured category is already Active");
+    }
+
+    const result = await prisma.featuredCategory.update({
+        where: { id: existingFeaturedCategory.id },
+        data: {
+            isDeleted: false,
+            deletedAt: null,
+        },
+    });
+
+    return result;
+};
+
 export const CategoryService = {
     getAllCategory,
     getCategoryById,
     getDeletedCategories,
+    getDeletedFeaturedCategories,
+    getFeaturedCategories,
     createCategory,
+    createFeaturedCategory,
     updateCategory,
+    updateFeaturedCategoryPositions,
     deleteCategory,
+    deleteFeaturedCategory,
     restoreCategory,
+    restoreFeaturedCategory,
 };

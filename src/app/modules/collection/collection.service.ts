@@ -28,17 +28,57 @@ const collectionInclude = {
                     images: {
                         where: { isDeleted: false },
                         orderBy: { position: "asc" },
+                        select: {
+                            id: true,
+                            url: true,
+                        },
                         take: 1,
                     },
                     variants: {
                         where: { isDeleted: false },
-                        orderBy: { position: "asc" },
+                        select: {
+                            id: true,
+                            price: true,
+                            sku: true,
+                            stockQuantity: true,
+                            // optionValues: {
+                            //     select: {
+                            //         optionValue: {
+                            //             select: {
+                            //                 images: {
+                            //                     where: { isDeleted: false },
+                            //                     orderBy: { position: "asc" },
+                            //                     take: 1,
+                            //                     select: {
+                            //                         url: true,
+                            //                     },
+                            //                 },
+                            //             },
+                            //         },
+                            //     },
+                            // },
+                        },
+                        take: 1,
                     },
                 },
             },
         },
     },
 } satisfies Prisma.CollectionInclude;
+
+type CollectionWithProducts = Prisma.CollectionGetPayload<{
+    include: typeof collectionInclude;
+}>;
+
+const formatCollection = (collection: CollectionWithProducts) => ({
+    ...collection,
+    products: collection.products.map((item) => ({
+        ...item,
+        product: {
+            ...item.product,
+        },
+    })),
+});
 
 const getCollectionList = async (
     query: IQueryParams,
@@ -93,7 +133,7 @@ const getCollectionById = async (id: string, includeInactive = false) => {
         throw new AppError(404, "Collection not found.");
     }
 
-    return collection;
+    return formatCollection(collection);
 };
 
 const getCollectionBySlug = async (slug: string, includeInactive = false) => {
@@ -109,7 +149,7 @@ const getCollectionBySlug = async (slug: string, includeInactive = false) => {
         throw new AppError(404, "Collection not found.");
     }
 
-    return collection;
+    return formatCollection(collection);
 };
 
 const getCollectionProducts = async (id: string) => {

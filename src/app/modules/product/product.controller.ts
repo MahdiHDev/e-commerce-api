@@ -72,6 +72,19 @@ const getProductById = catchAsync(async (req: Request, res: Response) => {
     });
 });
 
+const getProductBySlug = catchAsync(async (req: Request, res: Response) => {
+    const { slug } = req.params;
+
+    const result = await ProductServices.getProductsBySlug(slug as string);
+
+    sendResponse(res, {
+        httpStatusCode: status.OK,
+        success: true,
+        message: "Product retrives successfully",
+        data: result,
+    });
+});
+
 const createProduct = catchAsync(async (req: Request, res: Response) => {
     console.log("req.body.data", req.body);
     console.log("files", req.files);
@@ -207,6 +220,7 @@ export const ProductController = {
     getAllProductsForAdmin,
     getDeletedProducts,
     getProductById,
+    getProductBySlug,
     createProduct,
     updateProduct,
     deleteProduct,

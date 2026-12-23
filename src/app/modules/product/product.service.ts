@@ -342,6 +342,83 @@ const getProductsById = async (id: string) => {
     };
 };
 
+const getProductsBySlug = async (slug: string) => {
+    const result = await prisma.product.findUnique({
+        where: { slug },
+        select: {
+            id: true,
+            name: true,
+            slug: true,
+            description: true,
+            categoryId: true,
+            brandId: true,
+            status: true,
+            noVariants: true,
+            hasVariants: true,
+            imageAttribute: true,
+            category: { select: { id: true, name: true, slug: true } },
+            brand: { select: { id: true, name: true } },
+            images: {
+                where: { isDeleted: false },
+                orderBy: { position: "asc" },
+                select: {
+                    id: true,
+                    url: true,
+                    urlName: true,
+                    publicId: true,
+                    type: true,
+                    optionValueId: true,
+                    groupValue: true,
+                    position: true,
+                },
+            },
+            variants: {
+                where: { isDeleted: false },
+                orderBy: { position: "asc" },
+                select: {
+                    id: true,
+                    sku: true,
+                    price: true,
+                    compareAtPrice: true,
+                    stockQuantity: true,
+                    position: true,
+                    attributes: true,
+                },
+            },
+            productOptions: {
+                select: {
+                    id: true,
+                    name: true,
+                    productId: true,
+                    values: { select: { id: true, value: true } },
+                },
+            },
+            createdAt: true,
+            updatedAt: true,
+        },
+    });
+
+    if (!result) {
+        return null;
+    }
+
+    return {
+        ...result,
+        images: result.images.map(({ urlName, ...image }) => ({
+            ...image,
+            name: urlName,
+        })),
+        variants: result.variants.map((variant) => ({
+            ...variant,
+            price: Number(variant.price),
+            compareAtPrice:
+                variant.compareAtPrice === null
+                    ? null
+                    : Number(variant.compareAtPrice),
+        })),
+    };
+};
+
 const createProduct = async (
     payload: CreateProductPayload,
     files: Record<string, UploadFile[]> = {},
@@ -1479,6 +1556,7 @@ const restoreProduct = async (productId: string) => {
 export const ProductServices = {
     getAllProducts,
     getProductsById,
+    getProductsBySlug,
     getDeletedProducts,
     createProduct,
     updateProduct,

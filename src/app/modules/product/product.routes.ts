@@ -20,6 +20,7 @@ router.get(
     ProductController.getDeletedProducts,
 );
 
+router.get("/slug/:slug", ProductController.getProductBySlug);
 router.get("/:id", ProductController.getProductById);
 
 router.post("/", upload.any(), ProductController.createProduct);
