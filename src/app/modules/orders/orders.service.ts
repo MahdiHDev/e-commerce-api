@@ -1,9 +1,9 @@
-import { randomUUID } from "node:crypto";
 import status from "http-status";
+import { randomUUID } from "node:crypto";
 import { prisma } from "../../../lib/prisma";
 import AppError from "../../errorHelpers/AppError";
-import { CreateOrderPayload } from "./orders.validation";
 import { addOrderItemImages } from "./order.helpers";
+import { CreateOrderPayload } from "./orders.validation";
 
 const createOrder = async (userId: string, payload: CreateOrderPayload) => {
     return prisma.$transaction(async (transaction) => {
@@ -70,7 +70,36 @@ const createOrder = async (userId: string, payload: CreateOrderPayload) => {
             (total, item) => total + item.totalPriceCents,
             0,
         );
+
+        // Get active shipping settings
+        const shippingSettings = await transaction.shippingSettings.findFirst({
+            where: { isActive: true },
+        });
+
+        if (!shippingSettings) {
+            throw new AppError(
+                status.INTERNAL_SERVER_ERROR,
+                "Shipping settings are not configured.",
+            );
+        }
+
+        // Determine shipping fee based on delivery district
+        const isInsideDhaka = address.district.trim().toLowerCase() === "dhaka";
+
+        const shippingFeeCents = Math.round(
+            Number(
+                isInsideDhaka
+                    ? shippingSettings.insideDhakaFee
+                    : shippingSettings.outsideDhakaFee,
+            ) * 100,
+        );
+
+        // Calculate final amount in cents to avoid floating-point errors
+        const grandTotalCents = subtotalCents + shippingFeeCents;
+
         const subtotal = subtotalCents / 100;
+        const shippingFee = shippingFeeCents / 100;
+        const grandTotal = grandTotalCents / 100;
 
         for (const item of cart.items) {
             const stockUpdate = await transaction.productVariant.updateMany({
@@ -96,8 +125,13 @@ const createOrder = async (userId: string, payload: CreateOrderPayload) => {
             data: {
                 orderNumber: `ORD-${randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase()}`,
                 userId,
+
                 subtotal,
-                grandTotal: subtotal,
+                shippingFee,
+                discountTotal: 0,
+                tax: 0,
+                grandTotal,
+
                 shippingName: address.fullName,
                 shippingPhone: address.phone,
                 shippingAddress: [
@@ -110,13 +144,15 @@ const createOrder = async (userId: string, payload: CreateOrderPayload) => {
                     .join(", "),
                 shippingCity: address.city,
                 shippingCountry: address.country,
+
                 items: {
                     create: lineItems.map((item) => item.data),
                 },
+
                 payments: {
                     create: {
                         method: payload.paymentMethod,
-                        amount: subtotal,
+                        amount: grandTotal,
                     },
                 },
             },
@@ -131,7 +167,9 @@ const createOrder = async (userId: string, payload: CreateOrderPayload) => {
                                             include: {
                                                 images: {
                                                     where: { isDeleted: false },
-                                                    orderBy: { position: "asc" },
+                                                    orderBy: {
+                                                        position: "asc",
+                                                    },
                                                 },
                                             },
                                         },
@@ -329,13 +367,14 @@ const cancelOrder = async (userId: string, orderId: string) => {
         }
 
         for (const item of order.items) {
-            const restoredVariant =
-                await transaction.productVariant.updateMany({
+            const restoredVariant = await transaction.productVariant.updateMany(
+                {
                     where: { id: item.variantId },
                     data: {
                         stockQuantity: { increment: item.quantity },
                     },
-                });
+                },
+            );
 
             if (restoredVariant.count !== 1) {
                 throw new AppError(
@@ -358,7 +397,9 @@ const cancelOrder = async (userId: string, orderId: string) => {
                                             include: {
                                                 images: {
                                                     where: { isDeleted: false },
-                                                    orderBy: { position: "asc" },
+                                                    orderBy: {
+                                                        position: "asc",
+                                                    },
                                                 },
                                             },
                                         },

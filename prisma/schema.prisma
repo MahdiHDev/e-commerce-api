@@ -60,6 +60,11 @@ enum PaymentStatus {
   CANCELLED
 }
 
+enum DiscountType {
+  PERCENTAGE
+  FIXED
+}
+
 // Tables
 
 model User {
@@ -362,6 +367,9 @@ model Order {
   userId String
   user   User   @relation(fields: [userId], references: [id])
 
+  couponId    String?
+  couponUsage CouponUsage?
+
   status OrderStatus @default(PENDING)
 
   subtotal      Decimal @db.Decimal(10, 2)
@@ -380,6 +388,7 @@ model Order {
 
   items    OrderItem[]
   payments Payment[]
+  coupon   Coupon?     @relation(fields: [couponId], references: [id])
 
   isDeleted Boolean @default(false)
 
@@ -389,6 +398,18 @@ model Order {
 
   @@index([userId])
   @@index([status])
+}
+
+model ShippingSettings {
+  id String @id @default(uuid())
+
+  insideDhakaFee  Decimal @db.Decimal(10, 2)
+  outsideDhakaFee Decimal @db.Decimal(10, 2)
+
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model OrderItem {
@@ -442,6 +463,50 @@ model Payment {
 
   @@index([orderId])
   @@index([status])
+}
+
+model Coupon {
+  id                String       @id @default(uuid())
+  code              String       @unique
+  description       String?
+  discountType      DiscountType
+  discountValue     Decimal      @db.Decimal(10, 2)
+  minOrderAmount    Decimal?     @db.Decimal(10, 2)
+  maxDiscountAmount Decimal?     @db.Decimal(10, 2)
+
+  usageLimit   Int?
+  usagePerUser Int?
+  usedCount    Int  @default(0)
+
+  startsAt  DateTime
+  expiresAt DateTime
+  isActive  Boolean  @default(true)
+
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+
+  usages CouponUsage[]
+  orders Order[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([code])
+  @@index([isActive, startsAt, expiresAt])
+}
+
+model CouponUsage {
+  id       String @id @default(uuid())
+  couponId String
+  userId   String
+  orderId  String @unique
+
+  coupon Coupon @relation(fields: [couponId], references: [id])
+  order  Order  @relation(fields: [orderId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([couponId, userId])
 }
 
 model Collection {
