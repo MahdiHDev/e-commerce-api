@@ -48,13 +48,20 @@ const createCoupon = async (payload: CreateCouponPayload) => {
 
 // 2. Get All Coupons
 const getAllCoupons = async () => {
-    return prisma.coupon.findMany({
+    return await prisma.coupon.findMany({
         where: {
             isDeleted: false,
         },
         orderBy: {
             createdAt: "desc",
         },
+    });
+};
+
+const getDeletedCoupons = async () => {
+    return await prisma.coupon.findMany({
+        where: { isDeleted: true },
+        orderBy: { createdAt: "desc" },
     });
 };
 
@@ -170,7 +177,7 @@ const deleteCoupon = async (id: string) => {
         throw new AppError(status.NOT_FOUND, "Coupon not found.");
     }
 
-    return prisma.coupon.update({
+    return await prisma.coupon.update({
         where: { id },
         data: {
             isDeleted: true,
@@ -180,13 +187,56 @@ const deleteCoupon = async (id: string) => {
     });
 };
 
+const restoreCoupon = async (id: string) => {
+    const coupon = await prisma.coupon.findFirst({
+        where: { id },
+    });
+
+    if (!coupon) {
+        throw new AppError(status.NOT_FOUND, "Coupon Not found");
+    }
+
+    if (!coupon.isDeleted) {
+        throw new AppError(status.NOT_FOUND, "Coupon Already Active!");
+    }
+
+    return await prisma.coupon.update({
+        where: { id },
+        data: {
+            isDeleted: false,
+            deletedAt: null,
+            isActive: true,
+        },
+    });
+};
+
 // 6. Validate Coupon for Customer
 // subtotalCents must be calculated from the customer's actual cart.
-const validateCoupon = async (
-    userId: string,
-    code: string,
-    subtotalCents: number,
-) => {
+const validateCoupon = async (userId: string, code: string) => {
+    const cart = await prisma.cart.findUnique({
+        where: {
+            userId,
+        },
+        include: {
+            items: {
+                where: {
+                    isDeleted: false,
+                },
+                include: {
+                    variant: true,
+                },
+            },
+        },
+    });
+
+    if (!cart || cart.isDeleted || cart.items.length === 0) {
+        throw new AppError(status.BAD_REQUEST, "Your cart is empty.");
+    }
+
+    const subtotalCents = cart.items.reduce((total, item) => {
+        return total + toCents(Number(item.variant.price)) * item.quantity;
+    }, 0);
+
     if (!Number.isSafeInteger(subtotalCents) || subtotalCents < 0) {
         throw new AppError(status.BAD_REQUEST, "Invalid order subtotal.");
     }
@@ -206,6 +256,12 @@ const validateCoupon = async (
     }
 
     const now = new Date();
+
+    console.log({
+        now: new Date().toISOString(),
+        startsAt: coupon.startsAt.toISOString(),
+        expiresAt: coupon.expiresAt.toISOString(),
+    });
 
     if (now < coupon.startsAt || now > coupon.expiresAt) {
         throw new AppError(
@@ -280,8 +336,10 @@ const validateCoupon = async (
 export const CouponService = {
     createCoupon,
     getAllCoupons,
+    getDeletedCoupons,
     getCouponById,
     updateCoupon,
-    deleteCoupon,
     validateCoupon,
+    deleteCoupon,
+    restoreCoupon,
 };

@@ -8,6 +8,7 @@ import { BrandRoutes } from "../modules/brand/brand.routes";
 import { CartRoutes } from "../modules/cart/cart.routes";
 import { CategoryRoutes } from "../modules/categories/categories.routes";
 import { CollectionRoutes } from "../modules/collection/collection.routes";
+import { CouponsRoutes } from "../modules/coupons/coupons.routes";
 import { OrdersRoutes } from "../modules/orders/orders.routes";
 import { ProductRoutes } from "../modules/product/product.routes";
 import { shippingRoutes } from "../modules/shipping/shipping.routes";
@@ -34,6 +35,10 @@ const moduleRoutes = [
     {
         path: "/collections",
         route: CollectionRoutes,
+    },
+    {
+        path: "/coupons",
+        route: CouponsRoutes,
     },
     {
         path: "/brands",

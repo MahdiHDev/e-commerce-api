@@ -71,6 +71,119 @@ const createOrder = async (userId: string, payload: CreateOrderPayload) => {
             0,
         );
 
+        // Validate and calculate coupon discount
+        let couponId: string | null = null;
+        let couponCode: string | null = null;
+        let discountCents = 0;
+
+        if (payload.couponCode) {
+            const normalizedCode = payload.couponCode.trim().toUpperCase();
+
+            const coupon = await transaction.coupon.findFirst({
+                where: {
+                    code: normalizedCode,
+                    isActive: true,
+                    isDeleted: false,
+                },
+            });
+
+            if (!coupon) {
+                throw new AppError(status.BAD_REQUEST, "Invalid coupon code.");
+            }
+
+            const now = new Date();
+
+            if (now < coupon.startsAt || now > coupon.expiresAt) {
+                throw new AppError(
+                    status.BAD_REQUEST,
+                    "This coupon is expired or not yet available.",
+                );
+            }
+
+            if (
+                coupon.usageLimit !== null &&
+                coupon.usedCount >= coupon.usageLimit
+            ) {
+                throw new AppError(
+                    status.BAD_REQUEST,
+                    "This coupon usage limit has been reached.",
+                );
+            }
+
+            if (
+                coupon.minOrderAmount !== null &&
+                subtotalCents < Math.round(Number(coupon.minOrderAmount) * 100)
+            ) {
+                throw new AppError(
+                    status.BAD_REQUEST,
+                    "Your order does not meet the minimum order amount.",
+                );
+            }
+
+            if (coupon.usagePerUser !== null) {
+                const usageCount = await transaction.couponUsage.count({
+                    where: {
+                        couponId: coupon.id,
+                        userId,
+                    },
+                });
+
+                if (usageCount >= coupon.usagePerUser) {
+                    throw new AppError(
+                        status.BAD_REQUEST,
+                        "You have already used this coupon the maximum number of times.",
+                    );
+                }
+            }
+
+            // Calculate discount
+            if (coupon.discountType === "PERCENTAGE") {
+                discountCents = Math.round(
+                    (subtotalCents * Number(coupon.discountValue)) / 100,
+                );
+
+                if (coupon.maxDiscountAmount !== null) {
+                    const maxDiscountCents = Math.round(
+                        Number(coupon.maxDiscountAmount) * 100,
+                    );
+
+                    discountCents = Math.min(discountCents, maxDiscountCents);
+                }
+            } else {
+                discountCents = Math.round(Number(coupon.discountValue) * 100);
+            }
+
+            // Discount cannot exceed subtotal
+            discountCents = Math.min(discountCents, subtotalCents);
+
+            couponId = coupon.id;
+            couponCode = coupon.code;
+
+            // Atomically reserve one coupon usage.
+            // The usedCount condition prevents two concurrent orders from
+            // consuming the same previously-read usage count.
+            const couponUpdate = await transaction.coupon.updateMany({
+                where: {
+                    id: coupon.id,
+                    usedCount: coupon.usedCount,
+                    isActive: true,
+                    isDeleted: false,
+                },
+                data: {
+                    usedCount: {
+                        increment: 1,
+                    },
+                },
+            });
+
+            if (couponUpdate.count !== 1) {
+                throw new AppError(
+                    status.CONFLICT,
+                    "This coupon was just used or is no longer available. Please try again.",
+                );
+            }
+        }
+
         // Get active shipping settings
         const shippingSettings = await transaction.shippingSettings.findFirst({
             where: { isActive: true },
@@ -95,10 +208,12 @@ const createOrder = async (userId: string, payload: CreateOrderPayload) => {
         );
 
         // Calculate final amount in cents to avoid floating-point errors
-        const grandTotalCents = subtotalCents + shippingFeeCents;
+        const grandTotalCents =
+            subtotalCents - discountCents + shippingFeeCents;
 
         const subtotal = subtotalCents / 100;
         const shippingFee = shippingFeeCents / 100;
+        const discountTotal = discountCents / 100;
         const grandTotal = grandTotalCents / 100;
 
         for (const item of cart.items) {
@@ -128,7 +243,7 @@ const createOrder = async (userId: string, payload: CreateOrderPayload) => {
 
                 subtotal,
                 shippingFee,
-                discountTotal: 0,
+                discountTotal,
                 tax: 0,
                 grandTotal,
 
@@ -190,6 +305,16 @@ const createOrder = async (userId: string, payload: CreateOrderPayload) => {
                 payments: true,
             },
         });
+
+        if (couponId) {
+            await transaction.couponUsage.create({
+                data: {
+                    couponId,
+                    userId,
+                    orderId: order.id,
+                },
+            });
+        }
 
         await transaction.cartItem.deleteMany({
             where: { cartId: cart.id },
