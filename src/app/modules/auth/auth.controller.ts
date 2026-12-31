@@ -92,23 +92,20 @@ const changePassword = catchAsync(async (req: Request, res: Response) => {
 });
 
 const logoutUser = catchAsync(async (req: Request, res: Response) => {
+    const isProd = envVars.NODE_ENV === "production";
+    const clearOpts = {
+        httpOnly: true,
+        secure: isProd,
+        sameSite: "lax" as const,
+        path: "/",
+        ...(envVars.COOKIE_DOMAIN ? { domain: envVars.COOKIE_DOMAIN } : {}),
+    };
+
     const betterAuthSessionToken = req.cookies["better-auth.session_token"];
     const result = await AuthService.logoutUser(betterAuthSessionToken);
-    CookieUtils.clearCookie(res, "accessToken", {
-        httpOnly: true,
-        secure: true,
-        sameSite: "none",
-    });
-    CookieUtils.clearCookie(res, "refreshToken", {
-        httpOnly: true,
-        secure: true,
-        sameSite: "none",
-    });
-    CookieUtils.clearCookie(res, "better-auth.session_token", {
-        httpOnly: true,
-        secure: true,
-        sameSite: "none",
-    });
+    CookieUtils.clearCookie(res, "accessToken", clearOpts);
+    CookieUtils.clearCookie(res, "refreshToken", clearOpts);
+    CookieUtils.clearCookie(res, "better-auth.session_token", clearOpts);
 
     sendResponse(res, {
         httpStatusCode: status.OK,

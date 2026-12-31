@@ -9,6 +9,16 @@ import { UserRole, UserStatus } from "../generated/enums";
 import { prisma } from "./prisma";
 // If your Prisma file is located elsewhere, you can change the path
 
+const isProd = envVars.NODE_ENV === "production";
+const cookieDomain = envVars.COOKIE_DOMAIN;
+const cookieAttrs = {
+    sameSite: "lax" as const,
+    secure: isProd,
+    httpOnly: true,
+    path: "/",
+    ...(cookieDomain ? { domain: cookieDomain } : {}),
+};
+
 export const auth: any = betterAuth({
     baseURL: envVars.BETTER_AUTH_URL,
     secret: envVars.BETTER_AUTH_SECRET,
@@ -151,24 +161,10 @@ export const auth: any = betterAuth({
 
     advanced: {
         // disableCSRFCheck: true,
-        useSecureCookies: false,
+        useSecureCookies: isProd,
         cookies: {
-            state: {
-                attributes: {
-                    sameSite: "none",
-                    secure: true,
-                    httpOnly: true,
-                    path: "/",
-                },
-            },
-            sessionToken: {
-                attributes: {
-                    sameSite: "none",
-                    secure: true,
-                    httpOnly: true,
-                    path: "/",
-                },
-            },
+            state: { attributes: cookieAttrs },
+            sessionToken: { attributes: cookieAttrs },
         },
     },
 });

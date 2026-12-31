@@ -37,6 +37,7 @@ app.use("/api/auth", toNodeHandler(auth));
 // Enable URL-encoded form data parsing
 app.use(express.urlencoded({ extended: true }));
 
+app.set("trust proxy", 1);
 // Middleware to parse JSON bodies
 app.use(express.json());
 

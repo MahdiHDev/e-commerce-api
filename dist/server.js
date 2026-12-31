@@ -29,7 +29,7 @@ var config = {
   "clientVersion": "7.8.0",
   "engineVersion": "3c6e192761c0362d496ed980de936e2f3cebcd3a",
   "activeProvider": "postgresql",
-  "inlineSchema": '// This is your Prisma schema file,\n// learn more about it in the docs: https://pris.ly/d/prisma-schema\n\n// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?\n// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init\n\ngenerator client {\n  provider = "prisma-client"\n  // output   = "../generated/prisma"\n  output   = "../src/generated"\n  // moduleFormat = "cjs"\n}\n\ndatasource db {\n  provider = "postgresql"\n}\n\n// Enums \nenum UserRole {\n  ADMIN\n  USER\n  MODERATOR\n}\n\nenum UserStatus {\n  ACTIVE\n  INACTIVE\n  BANNED\n}\n\nenum ProductStatus {\n  DRAFT\n  ACTIVE\n  ARCHIVED\n}\n\nenum OrderStatus {\n  PENDING\n  CONFIRMED\n  PROCESSING\n  SHIPPED\n  DELIVERED\n  CANCELLED\n  REFUNDED\n}\n\nenum PaymentMethod {\n  CASH_ON_DELIVERY\n  CARD\n  MOBILE_BANKING\n  BANK_TRANSFER\n}\n\nenum PaymentStatus {\n  PENDING\n  PROCESSING\n  PAID\n  FAILED\n  REFUNDED\n  CANCELLED\n}\n\n// Tables\n\nmodel User {\n  id                 String     @id\n  name               String\n  email              String\n  emailVerified      Boolean    @default(false)\n  image              String?\n  role               UserRole   @default(USER)\n  status             UserStatus @default(ACTIVE)\n  needPasswordChange Boolean    @default(false)\n  isDeleted          Boolean    @default(false)\n  sessions           Session[]\n  accounts           Account[]\n  address            Address?\n  cart               Cart?\n  orders             Order[]\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n\n  @@unique([email])\n  @@map("user")\n}\n\nmodel Session {\n  id        String   @id\n  expiresAt DateTime\n  token     String\n  createdAt DateTime @default(now())\n  updatedAt DateTime @updatedAt\n  ipAddress String?\n  userAgent String?\n  userId    String\n  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)\n\n  @@unique([token])\n  @@index([userId])\n  @@map("session")\n}\n\nmodel Account {\n  id                    String    @id\n  accountId             String\n  providerId            String\n  userId                String\n  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)\n  accessToken           String?\n  refreshToken          String?\n  idToken               String?\n  accessTokenExpiresAt  DateTime?\n  refreshTokenExpiresAt DateTime?\n  scope                 String?\n  password              String?\n  createdAt             DateTime  @default(now())\n  updatedAt             DateTime  @updatedAt\n\n  @@index([userId])\n  @@map("account")\n}\n\nmodel Verification {\n  id         String   @id\n  identifier String\n  value      String\n  expiresAt  DateTime\n  createdAt  DateTime @default(now())\n  updatedAt  DateTime @updatedAt\n\n  @@index([identifier])\n  @@map("verification")\n}\n\nmodel Address {\n  id        String    @id @default(uuid())\n  userId    String    @unique\n  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)\n  fullName  String\n  phone     String\n  address1  String\n  address2  String?\n  city      String\n  upozila   String\n  district  String\n  country   String    @default("Bangladesh")\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n}\n\nmodel Category {\n  id   String @id @default(uuid())\n  name String\n  slug String @unique\n\n  parentId String?\n  parent   Category?  @relation("CategoryChildren", fields: [parentId], references: [id])\n  children Category[] @relation("CategoryChildren")\n\n  imageUrl         String?\n  imageUrlPublicId String?\n  imageUrlName     String?\n  imageUrlType     String?\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n\n  products Product[]\n\n  @@index([parentId])\n}\n\nmodel Product {\n  id          String  @id @default(uuid())\n  name        String\n  slug        String  @unique\n  description String?\n\n  categoryId String\n  category   Category @relation(fields: [categoryId], references: [id])\n\n  brandId String?\n  brand   Brand?  @relation(fields: [brandId], references: [id])\n\n  status         ProductStatus @default(DRAFT)\n  imageAttribute String? // set automatically by createProduct\n\n  variants    ProductVariant[]\n  hasVariants Boolean          @default(false) //remove it after resetting db -- this one replaced by noVariants\n  noVariants  Boolean          @default(false)\n\n  images      ProductImage[]\n  collections ProductCollection[]\n\n  isDeleted Boolean @default(false)\n\n  createdAt      DateTime        @default(now())\n  updatedAt      DateTime        @updatedAt\n  deletedAt      DateTime?\n  productOptions ProductOption[]\n\n  @@index([categoryId])\n  @@index([brandId])\n  @@index([status, isDeleted])\n}\n\nmodel ProductVariant {\n  id String @id @default(uuid())\n\n  productId String\n  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)\n\n  sku String\n\n  price          Decimal  @db.Decimal(10, 2)\n  compareAtPrice Decimal? @db.Decimal(10, 2)\n\n  stockQuantity Int @default(0)\n\n  attributes Json @default("{}")\n  position   Int  @default(0)\n\n  cartItems    CartItem[]\n  orderItems   OrderItem[]\n  optionValues VariantOptionValue[]\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n\n  @@unique([productId, sku])\n  @@index([productId])\n}\n\nmodel ProductOption {\n  id        String        @id @default(uuid())\n  name      String\n  productId String\n  product   Product       @relation(fields: [productId], references: [id])\n  values    OptionValue[]\n\n  @@unique([productId, name])\n}\n\nmodel OptionValue {\n  id       String @id @default(cuid())\n  optionId String\n  value    String\n\n  option   ProductOption        @relation(fields: [optionId], references: [id])\n  variants VariantOptionValue[]\n  images   ProductImage[]\n\n  @@unique([optionId, value])\n}\n\nmodel VariantOptionValue {\n  variantId     String\n  optionValueId String\n\n  variant     ProductVariant @relation(fields: [variantId], references: [id])\n  optionValue OptionValue    @relation(fields: [optionValueId], references: [id])\n\n  @@id([variantId, optionValueId])\n}\n\nmodel ProductImage {\n  id String @id @default(uuid())\n\n  productId     String\n  product       Product      @relation(fields: [productId], references: [id], onDelete: Cascade)\n  optionValueId String?\n  optionValue   OptionValue? @relation(fields: [optionValueId], references: [id])\n\n  url      String\n  urlName  String\n  publicId String\n  type     String\n\n  position   Int     @default(0)\n  groupValue String?\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n\n  @@index([productId])\n}\n\nmodel Brand {\n  id          String  @id @default(uuid())\n  name        String\n  slug        String  @unique\n  description String?\n\n  logoUrl         String?\n  logoUrlPublicId String?\n  logoUrlName     String?\n  logoUrlType     String?\n\n  products Product[]\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n}\n\nmodel Cart {\n  id String @id @default(uuid())\n\n  userId String @unique\n  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)\n\n  items CartItem[]\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n}\n\nmodel CartItem {\n  id String @id @default(uuid())\n\n  cartId String\n  cart   Cart   @relation(fields: [cartId], references: [id], onDelete: Cascade)\n\n  variantId String\n  variant   ProductVariant @relation(fields: [variantId], references: [id])\n\n  quantity Int @default(1)\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n\n  @@unique([cartId, variantId])\n  @@index([variantId])\n}\n\nmodel Order {\n  id String @id @default(uuid())\n\n  orderNumber String @unique\n\n  userId String\n  user   User   @relation(fields: [userId], references: [id])\n\n  status OrderStatus @default(PENDING)\n\n  subtotal      Decimal @db.Decimal(10, 2)\n  discountTotal Decimal @default(0) @db.Decimal(10, 2)\n  shippingFee   Decimal @default(0) @db.Decimal(10, 2)\n  tax           Decimal @default(0) @db.Decimal(10, 2)\n  grandTotal    Decimal @db.Decimal(10, 2)\n\n  // Shipping address snapshot\n  shippingName       String\n  shippingPhone      String\n  shippingAddress    String\n  shippingCity       String\n  shippingPostalCode String?\n  shippingCountry    String  @default("Bangladesh")\n\n  items    OrderItem[]\n  payments Payment[]\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n\n  @@index([userId])\n  @@index([status])\n}\n\nmodel OrderItem {\n  id String @id @default(uuid())\n\n  orderId String\n  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)\n\n  variantId String\n  variant   ProductVariant @relation(fields: [variantId], references: [id])\n\n  productName String\n  sku         String\n\n  unitPrice Decimal @db.Decimal(10, 2)\n  quantity  Int\n\n  totalPrice Decimal @db.Decimal(10, 2)\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n\n  @@index([orderId])\n  @@index([variantId])\n}\n\nmodel Payment {\n  id String @id @default(uuid())\n\n  orderId String\n  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)\n\n  method   PaymentMethod\n  provider String?\n\n  transactionId String? @unique\n\n  amount Decimal @db.Decimal(10, 2)\n\n  status PaymentStatus @default(PENDING)\n\n  paidAt DateTime?\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime @default(now())\n  updatedAt DateTime @updatedAt\n\n  @@index([orderId])\n  @@index([status])\n}\n\nmodel Collection {\n  id          String  @id @default(uuid())\n  name        String\n  slug        String  @unique\n  description String?\n  imageUrl    String?\n  isActive    Boolean @default(true)\n\n  products ProductCollection[]\n\n  createdAt DateTime @default(now())\n  updatedAt DateTime @updatedAt\n}\n\nmodel ProductCollection {\n  productId    String\n  collectionId String\n\n  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)\n  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)\n\n  createdAt DateTime @default(now())\n\n  @@id([productId, collectionId])\n  @@index([collectionId])\n}\n',
+  "inlineSchema": '// This is your Prisma schema file,\n// learn more about it in the docs: https://pris.ly/d/prisma-schema\n\n// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?\n// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init\n\ngenerator client {\n  provider = "prisma-client"\n  // output   = "../generated/prisma"\n  output   = "../src/generated"\n  // moduleFormat = "cjs"\n}\n\ndatasource db {\n  provider = "postgresql"\n}\n\n// Enums \nenum UserRole {\n  ADMIN\n  USER\n  MODERATOR\n}\n\nenum UserStatus {\n  ACTIVE\n  INACTIVE\n  BANNED\n}\n\nenum ProductStatus {\n  DRAFT\n  ACTIVE\n  ARCHIVED\n}\n\nenum OrderStatus {\n  PENDING\n  CONFIRMED\n  PROCESSING\n  SHIPPED\n  DELIVERED\n  CANCELLED\n  REFUNDED\n}\n\nenum PaymentMethod {\n  CASH_ON_DELIVERY\n  CARD\n  MOBILE_BANKING\n  BANK_TRANSFER\n}\n\nenum PaymentStatus {\n  PENDING\n  PROCESSING\n  PAID\n  FAILED\n  REFUNDED\n  CANCELLED\n}\n\nenum DiscountType {\n  PERCENTAGE\n  FIXED\n}\n\n// Tables\n\nmodel User {\n  id                 String     @id\n  name               String\n  email              String\n  emailVerified      Boolean    @default(false)\n  image              String?\n  role               UserRole   @default(USER)\n  status             UserStatus @default(ACTIVE)\n  needPasswordChange Boolean    @default(false)\n  isDeleted          Boolean    @default(false)\n  sessions           Session[]\n  accounts           Account[]\n  address            Address?\n  cart               Cart?\n  orders             Order[]\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n\n  @@unique([email])\n  @@map("user")\n}\n\nmodel Session {\n  id        String   @id\n  expiresAt DateTime\n  token     String\n  createdAt DateTime @default(now())\n  updatedAt DateTime @updatedAt\n  ipAddress String?\n  userAgent String?\n  userId    String\n  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)\n\n  @@unique([token])\n  @@index([userId])\n  @@map("session")\n}\n\nmodel Account {\n  id                    String    @id\n  accountId             String\n  providerId            String\n  userId                String\n  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)\n  accessToken           String?\n  refreshToken          String?\n  idToken               String?\n  accessTokenExpiresAt  DateTime?\n  refreshTokenExpiresAt DateTime?\n  scope                 String?\n  password              String?\n  createdAt             DateTime  @default(now())\n  updatedAt             DateTime  @updatedAt\n\n  @@index([userId])\n  @@map("account")\n}\n\nmodel Verification {\n  id         String   @id\n  identifier String\n  value      String\n  expiresAt  DateTime\n  createdAt  DateTime @default(now())\n  updatedAt  DateTime @updatedAt\n\n  @@index([identifier])\n  @@map("verification")\n}\n\nmodel Address {\n  id        String    @id @default(uuid())\n  userId    String    @unique\n  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)\n  fullName  String\n  phone     String\n  address1  String\n  address2  String?\n  city      String\n  upozila   String\n  district  String\n  country   String    @default("Bangladesh")\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n}\n\nmodel Category {\n  id   String @id @default(uuid())\n  name String\n  slug String @unique\n\n  parentId String?\n  parent   Category?  @relation("CategoryChildren", fields: [parentId], references: [id])\n  children Category[] @relation("CategoryChildren")\n\n  imageUrl         String?\n  imageUrlPublicId String?\n  imageUrlName     String?\n  imageUrlType     String?\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n\n  products           Product[]\n  featuredCategories featuredCategory[]\n\n  @@index([parentId])\n}\n\nmodel Product {\n  id          String  @id @default(uuid())\n  name        String\n  slug        String  @unique\n  description String?\n\n  categoryId String\n  category   Category @relation(fields: [categoryId], references: [id])\n\n  brandId String?\n  brand   Brand?  @relation(fields: [brandId], references: [id])\n\n  status         ProductStatus @default(DRAFT)\n  imageAttribute String? // set automatically by createProduct\n\n  variants    ProductVariant[]\n  hasVariants Boolean          @default(false) //remove it after resetting db -- this one replaced by noVariants\n  noVariants  Boolean          @default(false)\n\n  images      ProductImage[]\n  collections ProductCollection[]\n\n  isDeleted Boolean @default(false)\n\n  createdAt      DateTime        @default(now())\n  updatedAt      DateTime        @updatedAt\n  deletedAt      DateTime?\n  productOptions ProductOption[]\n\n  @@index([categoryId])\n  @@index([brandId])\n  @@index([status, isDeleted])\n}\n\nmodel ProductVariant {\n  id String @id @default(uuid())\n\n  productId String\n  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)\n\n  sku String\n\n  price          Decimal  @db.Decimal(10, 2)\n  compareAtPrice Decimal? @db.Decimal(10, 2)\n\n  stockQuantity Int @default(0)\n\n  attributes Json @default("{}")\n  position   Int  @default(0)\n\n  cartItems    CartItem[]\n  orderItems   OrderItem[]\n  optionValues VariantOptionValue[]\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n\n  @@unique([productId, sku])\n  @@index([productId])\n}\n\nmodel ProductOption {\n  id        String        @id @default(uuid())\n  name      String\n  productId String\n  product   Product       @relation(fields: [productId], references: [id])\n  values    OptionValue[]\n\n  @@unique([productId, name])\n}\n\nmodel OptionValue {\n  id       String @id @default(cuid())\n  optionId String\n  value    String\n\n  option   ProductOption        @relation(fields: [optionId], references: [id])\n  variants VariantOptionValue[]\n  images   ProductImage[]\n\n  @@unique([optionId, value])\n}\n\nmodel VariantOptionValue {\n  variantId     String\n  optionValueId String\n\n  variant     ProductVariant @relation(fields: [variantId], references: [id])\n  optionValue OptionValue    @relation(fields: [optionValueId], references: [id])\n\n  @@id([variantId, optionValueId])\n}\n\nmodel ProductImage {\n  id String @id @default(uuid())\n\n  productId     String\n  product       Product      @relation(fields: [productId], references: [id], onDelete: Cascade)\n  optionValueId String?\n  optionValue   OptionValue? @relation(fields: [optionValueId], references: [id])\n\n  url      String\n  urlName  String\n  publicId String\n  type     String\n\n  position   Int     @default(0)\n  groupValue String?\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n\n  @@index([productId])\n}\n\nmodel Brand {\n  id          String  @id @default(uuid())\n  name        String\n  slug        String  @unique\n  description String?\n\n  logoUrl         String?\n  logoUrlPublicId String?\n  logoUrlName     String?\n  logoUrlType     String?\n\n  products Product[]\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n}\n\nmodel Cart {\n  id String @id @default(uuid())\n\n  userId String @unique\n  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)\n\n  items CartItem[]\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n}\n\nmodel CartItem {\n  id String @id @default(uuid())\n\n  cartId String\n  cart   Cart   @relation(fields: [cartId], references: [id], onDelete: Cascade)\n\n  variantId String\n  variant   ProductVariant @relation(fields: [variantId], references: [id])\n\n  quantity Int @default(1)\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n\n  @@unique([cartId, variantId])\n  @@index([variantId])\n}\n\nmodel Order {\n  id String @id @default(uuid())\n\n  orderNumber String @unique\n\n  userId String\n  user   User   @relation(fields: [userId], references: [id])\n\n  couponId    String?\n  couponUsage CouponUsage?\n\n  status OrderStatus @default(PENDING)\n\n  subtotal      Decimal @db.Decimal(10, 2)\n  discountTotal Decimal @default(0) @db.Decimal(10, 2)\n  shippingFee   Decimal @default(0) @db.Decimal(10, 2)\n  tax           Decimal @default(0) @db.Decimal(10, 2)\n  grandTotal    Decimal @db.Decimal(10, 2)\n\n  // Shipping address snapshot\n  shippingName       String\n  shippingPhone      String\n  shippingAddress    String\n  shippingCity       String\n  shippingPostalCode String?\n  shippingCountry    String  @default("Bangladesh")\n\n  items    OrderItem[]\n  payments Payment[]\n  coupon   Coupon?     @relation(fields: [couponId], references: [id])\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n\n  @@index([userId])\n  @@index([status])\n}\n\nmodel ShippingSettings {\n  id String @id @default(uuid())\n\n  insideDhakaFee  Decimal @db.Decimal(10, 2)\n  outsideDhakaFee Decimal @db.Decimal(10, 2)\n\n  isActive Boolean @default(true)\n\n  createdAt DateTime @default(now())\n  updatedAt DateTime @updatedAt\n}\n\nmodel OrderItem {\n  id String @id @default(uuid())\n\n  orderId String\n  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)\n\n  variantId String\n  variant   ProductVariant @relation(fields: [variantId], references: [id])\n\n  productName String\n  sku         String\n\n  unitPrice Decimal @db.Decimal(10, 2)\n  quantity  Int\n\n  totalPrice Decimal @db.Decimal(10, 2)\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n\n  @@index([orderId])\n  @@index([variantId])\n}\n\nmodel Payment {\n  id String @id @default(uuid())\n\n  orderId String\n  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)\n\n  method   PaymentMethod\n  provider String?\n\n  transactionId String? @unique\n\n  amount Decimal @db.Decimal(10, 2)\n\n  status PaymentStatus @default(PENDING)\n\n  paidAt DateTime?\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime @default(now())\n  updatedAt DateTime @updatedAt\n\n  @@index([orderId])\n  @@index([status])\n}\n\nmodel Coupon {\n  id                String       @id @default(uuid())\n  code              String       @unique\n  description       String?\n  discountType      DiscountType\n  discountValue     Decimal      @db.Decimal(10, 2)\n  minOrderAmount    Decimal?     @db.Decimal(10, 2)\n  maxDiscountAmount Decimal?     @db.Decimal(10, 2)\n\n  usageLimit   Int?\n  usagePerUser Int?\n  usedCount    Int  @default(0)\n\n  startsAt  DateTime\n  expiresAt DateTime\n  isActive  Boolean  @default(true)\n\n  isDeleted Boolean   @default(false)\n  deletedAt DateTime?\n\n  usages CouponUsage[]\n  orders Order[]\n\n  createdAt DateTime @default(now())\n  updatedAt DateTime @updatedAt\n\n  @@index([code])\n  @@index([isActive, startsAt, expiresAt])\n}\n\nmodel CouponUsage {\n  id       String @id @default(uuid())\n  couponId String\n  userId   String\n  orderId  String @unique\n\n  coupon Coupon @relation(fields: [couponId], references: [id])\n  order  Order  @relation(fields: [orderId], references: [id])\n\n  createdAt DateTime @default(now())\n\n  @@index([couponId, userId])\n}\n\nmodel Collection {\n  id          String  @id @default(uuid())\n  name        String\n  slug        String  @unique\n  description String?\n  imageUrl    String?\n  isActive    Boolean @default(true)\n\n  products ProductCollection[]\n\n  createdAt DateTime @default(now())\n  updatedAt DateTime @updatedAt\n}\n\nmodel ProductCollection {\n  productId    String\n  collectionId String\n\n  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)\n  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)\n\n  createdAt DateTime @default(now())\n\n  @@id([productId, collectionId])\n  @@index([collectionId])\n}\n\nmodel BannerImage {\n  id String @id @default(uuid())\n\n  url      String\n  urlName  String\n  publicId String\n  type     String\n\n  position   Int     @default(0)\n  groupValue String?\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n}\n\nmodel featuredCategory {\n  id String @id @default(uuid())\n\n  categoryId String\n  category   Category @relation(fields: [categoryId], references: [id])\n\n  position Int @default(0)\n\n  isDeleted Boolean @default(false)\n\n  createdAt DateTime  @default(now())\n  updatedAt DateTime  @updatedAt\n  deletedAt DateTime?\n}\n',
   "runtimeDataModel": {
     "models": {},
     "enums": {},
@@ -40,10 +40,10 @@ var config = {
     "graph": ""
   }
 };
-config.runtimeDataModel = JSON.parse('{"models":{"User":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"name","kind":"scalar","type":"String"},{"name":"email","kind":"scalar","type":"String"},{"name":"emailVerified","kind":"scalar","type":"Boolean"},{"name":"image","kind":"scalar","type":"String"},{"name":"role","kind":"enum","type":"UserRole"},{"name":"status","kind":"enum","type":"UserStatus"},{"name":"needPasswordChange","kind":"scalar","type":"Boolean"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"sessions","kind":"object","type":"Session","relationName":"SessionToUser"},{"name":"accounts","kind":"object","type":"Account","relationName":"AccountToUser"},{"name":"address","kind":"object","type":"Address","relationName":"AddressToUser"},{"name":"cart","kind":"object","type":"Cart","relationName":"CartToUser"},{"name":"orders","kind":"object","type":"Order","relationName":"OrderToUser"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":"user"},"Session":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"expiresAt","kind":"scalar","type":"DateTime"},{"name":"token","kind":"scalar","type":"String"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"ipAddress","kind":"scalar","type":"String"},{"name":"userAgent","kind":"scalar","type":"String"},{"name":"userId","kind":"scalar","type":"String"},{"name":"user","kind":"object","type":"User","relationName":"SessionToUser"}],"dbName":"session"},"Account":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"accountId","kind":"scalar","type":"String"},{"name":"providerId","kind":"scalar","type":"String"},{"name":"userId","kind":"scalar","type":"String"},{"name":"user","kind":"object","type":"User","relationName":"AccountToUser"},{"name":"accessToken","kind":"scalar","type":"String"},{"name":"refreshToken","kind":"scalar","type":"String"},{"name":"idToken","kind":"scalar","type":"String"},{"name":"accessTokenExpiresAt","kind":"scalar","type":"DateTime"},{"name":"refreshTokenExpiresAt","kind":"scalar","type":"DateTime"},{"name":"scope","kind":"scalar","type":"String"},{"name":"password","kind":"scalar","type":"String"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"}],"dbName":"account"},"Verification":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"identifier","kind":"scalar","type":"String"},{"name":"value","kind":"scalar","type":"String"},{"name":"expiresAt","kind":"scalar","type":"DateTime"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"}],"dbName":"verification"},"Address":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"userId","kind":"scalar","type":"String"},{"name":"user","kind":"object","type":"User","relationName":"AddressToUser"},{"name":"fullName","kind":"scalar","type":"String"},{"name":"phone","kind":"scalar","type":"String"},{"name":"address1","kind":"scalar","type":"String"},{"name":"address2","kind":"scalar","type":"String"},{"name":"city","kind":"scalar","type":"String"},{"name":"upozila","kind":"scalar","type":"String"},{"name":"district","kind":"scalar","type":"String"},{"name":"country","kind":"scalar","type":"String"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"Category":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"name","kind":"scalar","type":"String"},{"name":"slug","kind":"scalar","type":"String"},{"name":"parentId","kind":"scalar","type":"String"},{"name":"parent","kind":"object","type":"Category","relationName":"CategoryChildren"},{"name":"children","kind":"object","type":"Category","relationName":"CategoryChildren"},{"name":"imageUrl","kind":"scalar","type":"String"},{"name":"imageUrlPublicId","kind":"scalar","type":"String"},{"name":"imageUrlName","kind":"scalar","type":"String"},{"name":"imageUrlType","kind":"scalar","type":"String"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"},{"name":"products","kind":"object","type":"Product","relationName":"CategoryToProduct"}],"dbName":null},"Product":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"name","kind":"scalar","type":"String"},{"name":"slug","kind":"scalar","type":"String"},{"name":"description","kind":"scalar","type":"String"},{"name":"categoryId","kind":"scalar","type":"String"},{"name":"category","kind":"object","type":"Category","relationName":"CategoryToProduct"},{"name":"brandId","kind":"scalar","type":"String"},{"name":"brand","kind":"object","type":"Brand","relationName":"BrandToProduct"},{"name":"status","kind":"enum","type":"ProductStatus"},{"name":"imageAttribute","kind":"scalar","type":"String"},{"name":"variants","kind":"object","type":"ProductVariant","relationName":"ProductToProductVariant"},{"name":"hasVariants","kind":"scalar","type":"Boolean"},{"name":"noVariants","kind":"scalar","type":"Boolean"},{"name":"images","kind":"object","type":"ProductImage","relationName":"ProductToProductImage"},{"name":"collections","kind":"object","type":"ProductCollection","relationName":"ProductToProductCollection"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"},{"name":"productOptions","kind":"object","type":"ProductOption","relationName":"ProductToProductOption"}],"dbName":null},"ProductVariant":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"productId","kind":"scalar","type":"String"},{"name":"product","kind":"object","type":"Product","relationName":"ProductToProductVariant"},{"name":"sku","kind":"scalar","type":"String"},{"name":"price","kind":"scalar","type":"Decimal"},{"name":"compareAtPrice","kind":"scalar","type":"Decimal"},{"name":"stockQuantity","kind":"scalar","type":"Int"},{"name":"attributes","kind":"scalar","type":"Json"},{"name":"position","kind":"scalar","type":"Int"},{"name":"cartItems","kind":"object","type":"CartItem","relationName":"CartItemToProductVariant"},{"name":"orderItems","kind":"object","type":"OrderItem","relationName":"OrderItemToProductVariant"},{"name":"optionValues","kind":"object","type":"VariantOptionValue","relationName":"ProductVariantToVariantOptionValue"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"ProductOption":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"name","kind":"scalar","type":"String"},{"name":"productId","kind":"scalar","type":"String"},{"name":"product","kind":"object","type":"Product","relationName":"ProductToProductOption"},{"name":"values","kind":"object","type":"OptionValue","relationName":"OptionValueToProductOption"}],"dbName":null},"OptionValue":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"optionId","kind":"scalar","type":"String"},{"name":"value","kind":"scalar","type":"String"},{"name":"option","kind":"object","type":"ProductOption","relationName":"OptionValueToProductOption"},{"name":"variants","kind":"object","type":"VariantOptionValue","relationName":"OptionValueToVariantOptionValue"},{"name":"images","kind":"object","type":"ProductImage","relationName":"OptionValueToProductImage"}],"dbName":null},"VariantOptionValue":{"fields":[{"name":"variantId","kind":"scalar","type":"String"},{"name":"optionValueId","kind":"scalar","type":"String"},{"name":"variant","kind":"object","type":"ProductVariant","relationName":"ProductVariantToVariantOptionValue"},{"name":"optionValue","kind":"object","type":"OptionValue","relationName":"OptionValueToVariantOptionValue"}],"dbName":null},"ProductImage":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"productId","kind":"scalar","type":"String"},{"name":"product","kind":"object","type":"Product","relationName":"ProductToProductImage"},{"name":"optionValueId","kind":"scalar","type":"String"},{"name":"optionValue","kind":"object","type":"OptionValue","relationName":"OptionValueToProductImage"},{"name":"url","kind":"scalar","type":"String"},{"name":"urlName","kind":"scalar","type":"String"},{"name":"publicId","kind":"scalar","type":"String"},{"name":"type","kind":"scalar","type":"String"},{"name":"position","kind":"scalar","type":"Int"},{"name":"groupValue","kind":"scalar","type":"String"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"Brand":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"name","kind":"scalar","type":"String"},{"name":"slug","kind":"scalar","type":"String"},{"name":"description","kind":"scalar","type":"String"},{"name":"logoUrl","kind":"scalar","type":"String"},{"name":"logoUrlPublicId","kind":"scalar","type":"String"},{"name":"logoUrlName","kind":"scalar","type":"String"},{"name":"logoUrlType","kind":"scalar","type":"String"},{"name":"products","kind":"object","type":"Product","relationName":"BrandToProduct"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"Cart":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"userId","kind":"scalar","type":"String"},{"name":"user","kind":"object","type":"User","relationName":"CartToUser"},{"name":"items","kind":"object","type":"CartItem","relationName":"CartToCartItem"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"CartItem":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"cartId","kind":"scalar","type":"String"},{"name":"cart","kind":"object","type":"Cart","relationName":"CartToCartItem"},{"name":"variantId","kind":"scalar","type":"String"},{"name":"variant","kind":"object","type":"ProductVariant","relationName":"CartItemToProductVariant"},{"name":"quantity","kind":"scalar","type":"Int"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"Order":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"orderNumber","kind":"scalar","type":"String"},{"name":"userId","kind":"scalar","type":"String"},{"name":"user","kind":"object","type":"User","relationName":"OrderToUser"},{"name":"status","kind":"enum","type":"OrderStatus"},{"name":"subtotal","kind":"scalar","type":"Decimal"},{"name":"discountTotal","kind":"scalar","type":"Decimal"},{"name":"shippingFee","kind":"scalar","type":"Decimal"},{"name":"tax","kind":"scalar","type":"Decimal"},{"name":"grandTotal","kind":"scalar","type":"Decimal"},{"name":"shippingName","kind":"scalar","type":"String"},{"name":"shippingPhone","kind":"scalar","type":"String"},{"name":"shippingAddress","kind":"scalar","type":"String"},{"name":"shippingCity","kind":"scalar","type":"String"},{"name":"shippingPostalCode","kind":"scalar","type":"String"},{"name":"shippingCountry","kind":"scalar","type":"String"},{"name":"items","kind":"object","type":"OrderItem","relationName":"OrderToOrderItem"},{"name":"payments","kind":"object","type":"Payment","relationName":"OrderToPayment"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"OrderItem":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"orderId","kind":"scalar","type":"String"},{"name":"order","kind":"object","type":"Order","relationName":"OrderToOrderItem"},{"name":"variantId","kind":"scalar","type":"String"},{"name":"variant","kind":"object","type":"ProductVariant","relationName":"OrderItemToProductVariant"},{"name":"productName","kind":"scalar","type":"String"},{"name":"sku","kind":"scalar","type":"String"},{"name":"unitPrice","kind":"scalar","type":"Decimal"},{"name":"quantity","kind":"scalar","type":"Int"},{"name":"totalPrice","kind":"scalar","type":"Decimal"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"Payment":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"orderId","kind":"scalar","type":"String"},{"name":"order","kind":"object","type":"Order","relationName":"OrderToPayment"},{"name":"method","kind":"enum","type":"PaymentMethod"},{"name":"provider","kind":"scalar","type":"String"},{"name":"transactionId","kind":"scalar","type":"String"},{"name":"amount","kind":"scalar","type":"Decimal"},{"name":"status","kind":"enum","type":"PaymentStatus"},{"name":"paidAt","kind":"scalar","type":"DateTime"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"Collection":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"name","kind":"scalar","type":"String"},{"name":"slug","kind":"scalar","type":"String"},{"name":"description","kind":"scalar","type":"String"},{"name":"imageUrl","kind":"scalar","type":"String"},{"name":"isActive","kind":"scalar","type":"Boolean"},{"name":"products","kind":"object","type":"ProductCollection","relationName":"CollectionToProductCollection"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"ProductCollection":{"fields":[{"name":"productId","kind":"scalar","type":"String"},{"name":"collectionId","kind":"scalar","type":"String"},{"name":"product","kind":"object","type":"Product","relationName":"ProductToProductCollection"},{"name":"collection","kind":"object","type":"Collection","relationName":"CollectionToProductCollection"},{"name":"createdAt","kind":"scalar","type":"DateTime"}],"dbName":null}},"enums":{},"types":{}}');
+config.runtimeDataModel = JSON.parse('{"models":{"User":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"name","kind":"scalar","type":"String"},{"name":"email","kind":"scalar","type":"String"},{"name":"emailVerified","kind":"scalar","type":"Boolean"},{"name":"image","kind":"scalar","type":"String"},{"name":"role","kind":"enum","type":"UserRole"},{"name":"status","kind":"enum","type":"UserStatus"},{"name":"needPasswordChange","kind":"scalar","type":"Boolean"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"sessions","kind":"object","type":"Session","relationName":"SessionToUser"},{"name":"accounts","kind":"object","type":"Account","relationName":"AccountToUser"},{"name":"address","kind":"object","type":"Address","relationName":"AddressToUser"},{"name":"cart","kind":"object","type":"Cart","relationName":"CartToUser"},{"name":"orders","kind":"object","type":"Order","relationName":"OrderToUser"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":"user"},"Session":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"expiresAt","kind":"scalar","type":"DateTime"},{"name":"token","kind":"scalar","type":"String"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"ipAddress","kind":"scalar","type":"String"},{"name":"userAgent","kind":"scalar","type":"String"},{"name":"userId","kind":"scalar","type":"String"},{"name":"user","kind":"object","type":"User","relationName":"SessionToUser"}],"dbName":"session"},"Account":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"accountId","kind":"scalar","type":"String"},{"name":"providerId","kind":"scalar","type":"String"},{"name":"userId","kind":"scalar","type":"String"},{"name":"user","kind":"object","type":"User","relationName":"AccountToUser"},{"name":"accessToken","kind":"scalar","type":"String"},{"name":"refreshToken","kind":"scalar","type":"String"},{"name":"idToken","kind":"scalar","type":"String"},{"name":"accessTokenExpiresAt","kind":"scalar","type":"DateTime"},{"name":"refreshTokenExpiresAt","kind":"scalar","type":"DateTime"},{"name":"scope","kind":"scalar","type":"String"},{"name":"password","kind":"scalar","type":"String"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"}],"dbName":"account"},"Verification":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"identifier","kind":"scalar","type":"String"},{"name":"value","kind":"scalar","type":"String"},{"name":"expiresAt","kind":"scalar","type":"DateTime"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"}],"dbName":"verification"},"Address":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"userId","kind":"scalar","type":"String"},{"name":"user","kind":"object","type":"User","relationName":"AddressToUser"},{"name":"fullName","kind":"scalar","type":"String"},{"name":"phone","kind":"scalar","type":"String"},{"name":"address1","kind":"scalar","type":"String"},{"name":"address2","kind":"scalar","type":"String"},{"name":"city","kind":"scalar","type":"String"},{"name":"upozila","kind":"scalar","type":"String"},{"name":"district","kind":"scalar","type":"String"},{"name":"country","kind":"scalar","type":"String"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"Category":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"name","kind":"scalar","type":"String"},{"name":"slug","kind":"scalar","type":"String"},{"name":"parentId","kind":"scalar","type":"String"},{"name":"parent","kind":"object","type":"Category","relationName":"CategoryChildren"},{"name":"children","kind":"object","type":"Category","relationName":"CategoryChildren"},{"name":"imageUrl","kind":"scalar","type":"String"},{"name":"imageUrlPublicId","kind":"scalar","type":"String"},{"name":"imageUrlName","kind":"scalar","type":"String"},{"name":"imageUrlType","kind":"scalar","type":"String"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"},{"name":"products","kind":"object","type":"Product","relationName":"CategoryToProduct"},{"name":"featuredCategories","kind":"object","type":"featuredCategory","relationName":"CategoryTofeaturedCategory"}],"dbName":null},"Product":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"name","kind":"scalar","type":"String"},{"name":"slug","kind":"scalar","type":"String"},{"name":"description","kind":"scalar","type":"String"},{"name":"categoryId","kind":"scalar","type":"String"},{"name":"category","kind":"object","type":"Category","relationName":"CategoryToProduct"},{"name":"brandId","kind":"scalar","type":"String"},{"name":"brand","kind":"object","type":"Brand","relationName":"BrandToProduct"},{"name":"status","kind":"enum","type":"ProductStatus"},{"name":"imageAttribute","kind":"scalar","type":"String"},{"name":"variants","kind":"object","type":"ProductVariant","relationName":"ProductToProductVariant"},{"name":"hasVariants","kind":"scalar","type":"Boolean"},{"name":"noVariants","kind":"scalar","type":"Boolean"},{"name":"images","kind":"object","type":"ProductImage","relationName":"ProductToProductImage"},{"name":"collections","kind":"object","type":"ProductCollection","relationName":"ProductToProductCollection"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"},{"name":"productOptions","kind":"object","type":"ProductOption","relationName":"ProductToProductOption"}],"dbName":null},"ProductVariant":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"productId","kind":"scalar","type":"String"},{"name":"product","kind":"object","type":"Product","relationName":"ProductToProductVariant"},{"name":"sku","kind":"scalar","type":"String"},{"name":"price","kind":"scalar","type":"Decimal"},{"name":"compareAtPrice","kind":"scalar","type":"Decimal"},{"name":"stockQuantity","kind":"scalar","type":"Int"},{"name":"attributes","kind":"scalar","type":"Json"},{"name":"position","kind":"scalar","type":"Int"},{"name":"cartItems","kind":"object","type":"CartItem","relationName":"CartItemToProductVariant"},{"name":"orderItems","kind":"object","type":"OrderItem","relationName":"OrderItemToProductVariant"},{"name":"optionValues","kind":"object","type":"VariantOptionValue","relationName":"ProductVariantToVariantOptionValue"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"ProductOption":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"name","kind":"scalar","type":"String"},{"name":"productId","kind":"scalar","type":"String"},{"name":"product","kind":"object","type":"Product","relationName":"ProductToProductOption"},{"name":"values","kind":"object","type":"OptionValue","relationName":"OptionValueToProductOption"}],"dbName":null},"OptionValue":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"optionId","kind":"scalar","type":"String"},{"name":"value","kind":"scalar","type":"String"},{"name":"option","kind":"object","type":"ProductOption","relationName":"OptionValueToProductOption"},{"name":"variants","kind":"object","type":"VariantOptionValue","relationName":"OptionValueToVariantOptionValue"},{"name":"images","kind":"object","type":"ProductImage","relationName":"OptionValueToProductImage"}],"dbName":null},"VariantOptionValue":{"fields":[{"name":"variantId","kind":"scalar","type":"String"},{"name":"optionValueId","kind":"scalar","type":"String"},{"name":"variant","kind":"object","type":"ProductVariant","relationName":"ProductVariantToVariantOptionValue"},{"name":"optionValue","kind":"object","type":"OptionValue","relationName":"OptionValueToVariantOptionValue"}],"dbName":null},"ProductImage":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"productId","kind":"scalar","type":"String"},{"name":"product","kind":"object","type":"Product","relationName":"ProductToProductImage"},{"name":"optionValueId","kind":"scalar","type":"String"},{"name":"optionValue","kind":"object","type":"OptionValue","relationName":"OptionValueToProductImage"},{"name":"url","kind":"scalar","type":"String"},{"name":"urlName","kind":"scalar","type":"String"},{"name":"publicId","kind":"scalar","type":"String"},{"name":"type","kind":"scalar","type":"String"},{"name":"position","kind":"scalar","type":"Int"},{"name":"groupValue","kind":"scalar","type":"String"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"Brand":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"name","kind":"scalar","type":"String"},{"name":"slug","kind":"scalar","type":"String"},{"name":"description","kind":"scalar","type":"String"},{"name":"logoUrl","kind":"scalar","type":"String"},{"name":"logoUrlPublicId","kind":"scalar","type":"String"},{"name":"logoUrlName","kind":"scalar","type":"String"},{"name":"logoUrlType","kind":"scalar","type":"String"},{"name":"products","kind":"object","type":"Product","relationName":"BrandToProduct"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"Cart":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"userId","kind":"scalar","type":"String"},{"name":"user","kind":"object","type":"User","relationName":"CartToUser"},{"name":"items","kind":"object","type":"CartItem","relationName":"CartToCartItem"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"CartItem":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"cartId","kind":"scalar","type":"String"},{"name":"cart","kind":"object","type":"Cart","relationName":"CartToCartItem"},{"name":"variantId","kind":"scalar","type":"String"},{"name":"variant","kind":"object","type":"ProductVariant","relationName":"CartItemToProductVariant"},{"name":"quantity","kind":"scalar","type":"Int"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"Order":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"orderNumber","kind":"scalar","type":"String"},{"name":"userId","kind":"scalar","type":"String"},{"name":"user","kind":"object","type":"User","relationName":"OrderToUser"},{"name":"couponId","kind":"scalar","type":"String"},{"name":"couponUsage","kind":"object","type":"CouponUsage","relationName":"CouponUsageToOrder"},{"name":"status","kind":"enum","type":"OrderStatus"},{"name":"subtotal","kind":"scalar","type":"Decimal"},{"name":"discountTotal","kind":"scalar","type":"Decimal"},{"name":"shippingFee","kind":"scalar","type":"Decimal"},{"name":"tax","kind":"scalar","type":"Decimal"},{"name":"grandTotal","kind":"scalar","type":"Decimal"},{"name":"shippingName","kind":"scalar","type":"String"},{"name":"shippingPhone","kind":"scalar","type":"String"},{"name":"shippingAddress","kind":"scalar","type":"String"},{"name":"shippingCity","kind":"scalar","type":"String"},{"name":"shippingPostalCode","kind":"scalar","type":"String"},{"name":"shippingCountry","kind":"scalar","type":"String"},{"name":"items","kind":"object","type":"OrderItem","relationName":"OrderToOrderItem"},{"name":"payments","kind":"object","type":"Payment","relationName":"OrderToPayment"},{"name":"coupon","kind":"object","type":"Coupon","relationName":"CouponToOrder"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"ShippingSettings":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"insideDhakaFee","kind":"scalar","type":"Decimal"},{"name":"outsideDhakaFee","kind":"scalar","type":"Decimal"},{"name":"isActive","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"OrderItem":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"orderId","kind":"scalar","type":"String"},{"name":"order","kind":"object","type":"Order","relationName":"OrderToOrderItem"},{"name":"variantId","kind":"scalar","type":"String"},{"name":"variant","kind":"object","type":"ProductVariant","relationName":"OrderItemToProductVariant"},{"name":"productName","kind":"scalar","type":"String"},{"name":"sku","kind":"scalar","type":"String"},{"name":"unitPrice","kind":"scalar","type":"Decimal"},{"name":"quantity","kind":"scalar","type":"Int"},{"name":"totalPrice","kind":"scalar","type":"Decimal"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"Payment":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"orderId","kind":"scalar","type":"String"},{"name":"order","kind":"object","type":"Order","relationName":"OrderToPayment"},{"name":"method","kind":"enum","type":"PaymentMethod"},{"name":"provider","kind":"scalar","type":"String"},{"name":"transactionId","kind":"scalar","type":"String"},{"name":"amount","kind":"scalar","type":"Decimal"},{"name":"status","kind":"enum","type":"PaymentStatus"},{"name":"paidAt","kind":"scalar","type":"DateTime"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"Coupon":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"code","kind":"scalar","type":"String"},{"name":"description","kind":"scalar","type":"String"},{"name":"discountType","kind":"enum","type":"DiscountType"},{"name":"discountValue","kind":"scalar","type":"Decimal"},{"name":"minOrderAmount","kind":"scalar","type":"Decimal"},{"name":"maxDiscountAmount","kind":"scalar","type":"Decimal"},{"name":"usageLimit","kind":"scalar","type":"Int"},{"name":"usagePerUser","kind":"scalar","type":"Int"},{"name":"usedCount","kind":"scalar","type":"Int"},{"name":"startsAt","kind":"scalar","type":"DateTime"},{"name":"expiresAt","kind":"scalar","type":"DateTime"},{"name":"isActive","kind":"scalar","type":"Boolean"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"deletedAt","kind":"scalar","type":"DateTime"},{"name":"usages","kind":"object","type":"CouponUsage","relationName":"CouponToCouponUsage"},{"name":"orders","kind":"object","type":"Order","relationName":"CouponToOrder"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"CouponUsage":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"couponId","kind":"scalar","type":"String"},{"name":"userId","kind":"scalar","type":"String"},{"name":"orderId","kind":"scalar","type":"String"},{"name":"coupon","kind":"object","type":"Coupon","relationName":"CouponToCouponUsage"},{"name":"order","kind":"object","type":"Order","relationName":"CouponUsageToOrder"},{"name":"createdAt","kind":"scalar","type":"DateTime"}],"dbName":null},"Collection":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"name","kind":"scalar","type":"String"},{"name":"slug","kind":"scalar","type":"String"},{"name":"description","kind":"scalar","type":"String"},{"name":"imageUrl","kind":"scalar","type":"String"},{"name":"isActive","kind":"scalar","type":"Boolean"},{"name":"products","kind":"object","type":"ProductCollection","relationName":"CollectionToProductCollection"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"ProductCollection":{"fields":[{"name":"productId","kind":"scalar","type":"String"},{"name":"collectionId","kind":"scalar","type":"String"},{"name":"product","kind":"object","type":"Product","relationName":"ProductToProductCollection"},{"name":"collection","kind":"object","type":"Collection","relationName":"CollectionToProductCollection"},{"name":"createdAt","kind":"scalar","type":"DateTime"}],"dbName":null},"BannerImage":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"url","kind":"scalar","type":"String"},{"name":"urlName","kind":"scalar","type":"String"},{"name":"publicId","kind":"scalar","type":"String"},{"name":"type","kind":"scalar","type":"String"},{"name":"position","kind":"scalar","type":"Int"},{"name":"groupValue","kind":"scalar","type":"String"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":null},"featuredCategory":{"fields":[{"name":"id","kind":"scalar","type":"String"},{"name":"categoryId","kind":"scalar","type":"String"},{"name":"category","kind":"object","type":"Category","relationName":"CategoryTofeaturedCategory"},{"name":"position","kind":"scalar","type":"Int"},{"name":"isDeleted","kind":"scalar","type":"Boolean"},{"name":"createdAt","kind":"scalar","type":"DateTime"},{"name":"updatedAt","kind":"scalar","type":"DateTime"},{"name":"deletedAt","kind":"scalar","type":"DateTime"}],"dbName":null}},"enums":{},"types":{}}');
 config.parameterizationSchema = {
-  strings: JSON.parse('["where","orderBy","cursor","user","sessions","accounts","address","cart","parent","children","products","_count","category","brand","variants","product","values","option","variant","optionValue","images","collection","collections","productOptions","cartItems","items","order","payments","orderItems","optionValues","orders","User.findUnique","User.findUniqueOrThrow","User.findFirst","User.findFirstOrThrow","User.findMany","data","User.createOne","User.createMany","User.createManyAndReturn","User.updateOne","User.updateMany","User.updateManyAndReturn","create","update","User.upsertOne","User.deleteOne","User.deleteMany","having","_min","_max","User.groupBy","User.aggregate","Session.findUnique","Session.findUniqueOrThrow","Session.findFirst","Session.findFirstOrThrow","Session.findMany","Session.createOne","Session.createMany","Session.createManyAndReturn","Session.updateOne","Session.updateMany","Session.updateManyAndReturn","Session.upsertOne","Session.deleteOne","Session.deleteMany","Session.groupBy","Session.aggregate","Account.findUnique","Account.findUniqueOrThrow","Account.findFirst","Account.findFirstOrThrow","Account.findMany","Account.createOne","Account.createMany","Account.createManyAndReturn","Account.updateOne","Account.updateMany","Account.updateManyAndReturn","Account.upsertOne","Account.deleteOne","Account.deleteMany","Account.groupBy","Account.aggregate","Verification.findUnique","Verification.findUniqueOrThrow","Verification.findFirst","Verification.findFirstOrThrow","Verification.findMany","Verification.createOne","Verification.createMany","Verification.createManyAndReturn","Verification.updateOne","Verification.updateMany","Verification.updateManyAndReturn","Verification.upsertOne","Verification.deleteOne","Verification.deleteMany","Verification.groupBy","Verification.aggregate","Address.findUnique","Address.findUniqueOrThrow","Address.findFirst","Address.findFirstOrThrow","Address.findMany","Address.createOne","Address.createMany","Address.createManyAndReturn","Address.updateOne","Address.updateMany","Address.updateManyAndReturn","Address.upsertOne","Address.deleteOne","Address.deleteMany","Address.groupBy","Address.aggregate","Category.findUnique","Category.findUniqueOrThrow","Category.findFirst","Category.findFirstOrThrow","Category.findMany","Category.createOne","Category.createMany","Category.createManyAndReturn","Category.updateOne","Category.updateMany","Category.updateManyAndReturn","Category.upsertOne","Category.deleteOne","Category.deleteMany","Category.groupBy","Category.aggregate","Product.findUnique","Product.findUniqueOrThrow","Product.findFirst","Product.findFirstOrThrow","Product.findMany","Product.createOne","Product.createMany","Product.createManyAndReturn","Product.updateOne","Product.updateMany","Product.updateManyAndReturn","Product.upsertOne","Product.deleteOne","Product.deleteMany","Product.groupBy","Product.aggregate","ProductVariant.findUnique","ProductVariant.findUniqueOrThrow","ProductVariant.findFirst","ProductVariant.findFirstOrThrow","ProductVariant.findMany","ProductVariant.createOne","ProductVariant.createMany","ProductVariant.createManyAndReturn","ProductVariant.updateOne","ProductVariant.updateMany","ProductVariant.updateManyAndReturn","ProductVariant.upsertOne","ProductVariant.deleteOne","ProductVariant.deleteMany","_avg","_sum","ProductVariant.groupBy","ProductVariant.aggregate","ProductOption.findUnique","ProductOption.findUniqueOrThrow","ProductOption.findFirst","ProductOption.findFirstOrThrow","ProductOption.findMany","ProductOption.createOne","ProductOption.createMany","ProductOption.createManyAndReturn","ProductOption.updateOne","ProductOption.updateMany","ProductOption.updateManyAndReturn","ProductOption.upsertOne","ProductOption.deleteOne","ProductOption.deleteMany","ProductOption.groupBy","ProductOption.aggregate","OptionValue.findUnique","OptionValue.findUniqueOrThrow","OptionValue.findFirst","OptionValue.findFirstOrThrow","OptionValue.findMany","OptionValue.createOne","OptionValue.createMany","OptionValue.createManyAndReturn","OptionValue.updateOne","OptionValue.updateMany","OptionValue.updateManyAndReturn","OptionValue.upsertOne","OptionValue.deleteOne","OptionValue.deleteMany","OptionValue.groupBy","OptionValue.aggregate","VariantOptionValue.findUnique","VariantOptionValue.findUniqueOrThrow","VariantOptionValue.findFirst","VariantOptionValue.findFirstOrThrow","VariantOptionValue.findMany","VariantOptionValue.createOne","VariantOptionValue.createMany","VariantOptionValue.createManyAndReturn","VariantOptionValue.updateOne","VariantOptionValue.updateMany","VariantOptionValue.updateManyAndReturn","VariantOptionValue.upsertOne","VariantOptionValue.deleteOne","VariantOptionValue.deleteMany","VariantOptionValue.groupBy","VariantOptionValue.aggregate","ProductImage.findUnique","ProductImage.findUniqueOrThrow","ProductImage.findFirst","ProductImage.findFirstOrThrow","ProductImage.findMany","ProductImage.createOne","ProductImage.createMany","ProductImage.createManyAndReturn","ProductImage.updateOne","ProductImage.updateMany","ProductImage.updateManyAndReturn","ProductImage.upsertOne","ProductImage.deleteOne","ProductImage.deleteMany","ProductImage.groupBy","ProductImage.aggregate","Brand.findUnique","Brand.findUniqueOrThrow","Brand.findFirst","Brand.findFirstOrThrow","Brand.findMany","Brand.createOne","Brand.createMany","Brand.createManyAndReturn","Brand.updateOne","Brand.updateMany","Brand.updateManyAndReturn","Brand.upsertOne","Brand.deleteOne","Brand.deleteMany","Brand.groupBy","Brand.aggregate","Cart.findUnique","Cart.findUniqueOrThrow","Cart.findFirst","Cart.findFirstOrThrow","Cart.findMany","Cart.createOne","Cart.createMany","Cart.createManyAndReturn","Cart.updateOne","Cart.updateMany","Cart.updateManyAndReturn","Cart.upsertOne","Cart.deleteOne","Cart.deleteMany","Cart.groupBy","Cart.aggregate","CartItem.findUnique","CartItem.findUniqueOrThrow","CartItem.findFirst","CartItem.findFirstOrThrow","CartItem.findMany","CartItem.createOne","CartItem.createMany","CartItem.createManyAndReturn","CartItem.updateOne","CartItem.updateMany","CartItem.updateManyAndReturn","CartItem.upsertOne","CartItem.deleteOne","CartItem.deleteMany","CartItem.groupBy","CartItem.aggregate","Order.findUnique","Order.findUniqueOrThrow","Order.findFirst","Order.findFirstOrThrow","Order.findMany","Order.createOne","Order.createMany","Order.createManyAndReturn","Order.updateOne","Order.updateMany","Order.updateManyAndReturn","Order.upsertOne","Order.deleteOne","Order.deleteMany","Order.groupBy","Order.aggregate","OrderItem.findUnique","OrderItem.findUniqueOrThrow","OrderItem.findFirst","OrderItem.findFirstOrThrow","OrderItem.findMany","OrderItem.createOne","OrderItem.createMany","OrderItem.createManyAndReturn","OrderItem.updateOne","OrderItem.updateMany","OrderItem.updateManyAndReturn","OrderItem.upsertOne","OrderItem.deleteOne","OrderItem.deleteMany","OrderItem.groupBy","OrderItem.aggregate","Payment.findUnique","Payment.findUniqueOrThrow","Payment.findFirst","Payment.findFirstOrThrow","Payment.findMany","Payment.createOne","Payment.createMany","Payment.createManyAndReturn","Payment.updateOne","Payment.updateMany","Payment.updateManyAndReturn","Payment.upsertOne","Payment.deleteOne","Payment.deleteMany","Payment.groupBy","Payment.aggregate","Collection.findUnique","Collection.findUniqueOrThrow","Collection.findFirst","Collection.findFirstOrThrow","Collection.findMany","Collection.createOne","Collection.createMany","Collection.createManyAndReturn","Collection.updateOne","Collection.updateMany","Collection.updateManyAndReturn","Collection.upsertOne","Collection.deleteOne","Collection.deleteMany","Collection.groupBy","Collection.aggregate","ProductCollection.findUnique","ProductCollection.findUniqueOrThrow","ProductCollection.findFirst","ProductCollection.findFirstOrThrow","ProductCollection.findMany","ProductCollection.createOne","ProductCollection.createMany","ProductCollection.createManyAndReturn","ProductCollection.updateOne","ProductCollection.updateMany","ProductCollection.updateManyAndReturn","ProductCollection.upsertOne","ProductCollection.deleteOne","ProductCollection.deleteMany","ProductCollection.groupBy","ProductCollection.aggregate","AND","OR","NOT","productId","collectionId","createdAt","equals","in","notIn","lt","lte","gt","gte","not","contains","startsWith","endsWith","id","name","slug","description","imageUrl","isActive","updatedAt","every","some","none","orderId","PaymentMethod","method","provider","transactionId","amount","PaymentStatus","status","paidAt","isDeleted","variantId","productName","sku","unitPrice","quantity","totalPrice","deletedAt","orderNumber","userId","OrderStatus","subtotal","discountTotal","shippingFee","tax","grandTotal","shippingName","shippingPhone","shippingAddress","shippingCity","shippingPostalCode","shippingCountry","cartId","logoUrl","logoUrlPublicId","logoUrlName","logoUrlType","optionValueId","url","urlName","publicId","type","position","groupValue","optionId","value","price","compareAtPrice","stockQuantity","attributes","string_contains","string_starts_with","string_ends_with","array_starts_with","array_ends_with","array_contains","categoryId","brandId","ProductStatus","imageAttribute","hasVariants","noVariants","parentId","imageUrlPublicId","imageUrlName","imageUrlType","fullName","phone","address1","address2","city","upozila","district","country","identifier","expiresAt","accountId","providerId","accessToken","refreshToken","idToken","accessTokenExpiresAt","refreshTokenExpiresAt","scope","password","token","ipAddress","userAgent","email","emailVerified","image","UserRole","role","UserStatus","needPasswordChange","productId_name","productId_collectionId","variantId_optionValueId","optionId_value","productId_sku","cartId_variantId","is","isNot","connectOrCreate","upsert","createMany","set","disconnect","delete","connect","updateMany","deleteMany","increment","decrement","multiply","divide"]'),
-  graph: "4Am3AcACFAQAAPsEACAFAAD8BAAgBgAA_QQAIAcAAP4EACAeAAD_BAAg5wIAAPgEADDoAgAAXgAQ6QIAAPgEADDsAkAAvAQAIfgCAQAAAAH5AgEAuQQAIf4CQAC8BAAhiQMAAPoE3wMiiwMgALsEACGSA0AA1gQAIdkDAQAAAAHaAyAAuwQAIdsDAQC6BAAh3QMAAPkE3QMi3wMgALsEACEBAAAAAQAgDAMAANcEACDnAgAArgUAMOgCAAADABDpAgAArgUAMOwCQAC8BAAh-AIBALkEACH-AkAAvAQAIZQDAQC5BAAhzANAALwEACHWAwEAuQQAIdcDAQC6BAAh2AMBALoEACEDAwAAogYAINcDAAC4BQAg2AMAALgFACAMAwAA1wQAIOcCAACuBQAw6AIAAAMAEOkCAACuBQAw7AJAALwEACH4AgEAAAAB_gJAALwEACGUAwEAuQQAIcwDQAC8BAAh1gMBAAAAAdcDAQC6BAAh2AMBALoEACEDAAAAAwAgAQAABAAwAgAABQAgEQMAANcEACDnAgAArQUAMOgCAAAHABDpAgAArQUAMOwCQAC8BAAh-AIBALkEACH-AkAAvAQAIZQDAQC5BAAhzQMBALkEACHOAwEAuQQAIc8DAQC6BAAh0AMBALoEACHRAwEAugQAIdIDQADWBAAh0wNAANYEACHUAwEAugQAIdUDAQC6BAAhCAMAAKIGACDPAwAAuAUAINADAAC4BQAg0QMAALgFACDSAwAAuAUAINMDAAC4BQAg1AMAALgFACDVAwAAuAUAIBEDAADXBAAg5wIAAK0FADDoAgAABwAQ6QIAAK0FADDsAkAAvAQAIfgCAQAAAAH-AkAAvAQAIZQDAQC5BAAhzQMBALkEACHOAwEAuQQAIc8DAQC6BAAh0AMBALoEACHRAwEAugQAIdIDQADWBAAh0wNAANYEACHUAwEAugQAIdUDAQC6BAAhAwAAAAcAIAEAAAgAMAIAAAkAIBEDAADXBAAg5wIAAOwEADDoAgAACwAQ6QIAAOwEADDsAkAAvAQAIfgCAQC5BAAh_gJAALwEACGSA0AA1gQAIZQDAQC5BAAhwwMBALkEACHEAwEAuQQAIcUDAQC5BAAhxgMBALoEACHHAwEAuQQAIcgDAQC5BAAhyQMBALkEACHKAwEAuQQAIQEAAAALACALAwAA1wQAIBkAANgEACDnAgAA1QQAMOgCAAANABDpAgAA1QQAMOwCQAC8BAAh-AIBALkEACH-AkAAvAQAIYsDIAC7BAAhkgNAANYEACGUAwEAuQQAIQEAAAANACANBwAArAUAIBIAAIsFACDnAgAAqwUAMOgCAAAPABDpAgAAqwUAMOwCQAC8BAAh-AIBALkEACH-AkAAvAQAIYsDIAC7BAAhjAMBALkEACGQAwIAigUAIZIDQADWBAAhoQMBALkEACEDBwAAzQgAIBIAANIIACCSAwAAuAUAIA4HAACsBQAgEgAAiwUAIOcCAACrBQAw6AIAAA8AEOkCAACrBQAw7AJAALwEACH4AgEAAAAB_gJAALwEACGLAyAAuwQAIYwDAQC5BAAhkAMCAIoFACGSA0AA1gQAIaEDAQC5BAAh5QMAAKoFACADAAAADwAgAQAAEAAwAgAAEQAgEggAAKgFACAJAACpBQAgCgAA2wQAIOcCAACnBQAw6AIAABMAEOkCAACnBQAw7AJAALwEACH4AgEAuQQAIfkCAQC5BAAh-gIBALkEACH8AgEAugQAIf4CQAC8BAAhiwMgALsEACGSA0AA1gQAIb8DAQC6BAAhwAMBALoEACHBAwEAugQAIcIDAQC6BAAhAQAAABMAIAkIAADaCAAgCQAA3ggAIAoAAL4HACD8AgAAuAUAIJIDAAC4BQAgvwMAALgFACDAAwAAuAUAIMEDAAC4BQAgwgMAALgFACASCAAAqAUAIAkAAKkFACAKAADbBAAg5wIAAKcFADDoAgAAEwAQ6QIAAKcFADDsAkAAvAQAIfgCAQAAAAH5AgEAuQQAIfoCAQAAAAH8AgEAugQAIf4CQAC8BAAhiwMgALsEACGSA0AA1gQAIb8DAQC6BAAhwAMBALoEACHBAwEAugQAIcIDAQC6BAAhAwAAABMAIAEAABUAMAIAABYAIBcMAACjBQAgDQAApAUAIA4AAKUFACAUAACaBQAgFgAAvQQAIBcAAKYFACDnAgAAoQUAMOgCAAAYABDpAgAAoQUAMOwCQAC8BAAh-AIBALkEACH5AgEAuQQAIfoCAQC5BAAh-wIBALoEACH-AkAAvAQAIYkDAACiBbwDIosDIAC7BAAhkgNAANYEACG5AwEAuQQAIboDAQC6BAAhvAMBALoEACG9AyAAuwQAIb4DIAC7BAAhCgwAANoIACANAADbCAAgDgAA3AgAIBQAANkIACAWAADMBQAgFwAA3QgAIPsCAAC4BQAgkgMAALgFACC6AwAAuAUAILwDAAC4BQAgFwwAAKMFACANAACkBQAgDgAApQUAIBQAAJoFACAWAAC9BAAgFwAApgUAIOcCAAChBQAw6AIAABgAEOkCAAChBQAw7AJAALwEACH4AgEAAAAB-QIBALkEACH6AgEAAAAB-wIBALoEACH-AkAAvAQAIYkDAACiBbwDIosDIAC7BAAhkgNAANYEACG5AwEAuQQAIboDAQC6BAAhvAMBALoEACG9AyAAuwQAIb4DIAC7BAAhAwAAABgAIAEAABkAMAIAABoAIAEAAAATACABAAAAGAAgEAoAANsEACDnAgAA2gQAMOgCAAAeABDpAgAA2gQAMOwCQAC8BAAh-AIBALkEACH5AgEAuQQAIfoCAQC5BAAh-wIBALoEACH-AkAAvAQAIYsDIAC7BAAhkgNAANYEACGiAwEAugQAIaMDAQC6BAAhpAMBALoEACGlAwEAugQAIQEAAAAeACADAAAAGAAgAQAAGQAwAgAAGgAgAQAAABgAIBMPAACOBQAgGAAA2AQAIBwAAIMFACAdAACZBQAg5wIAAJ4FADDoAgAAIgAQ6QIAAJ4FADDqAgEAuQQAIewCQAC8BAAh-AIBALkEACH-AkAAvAQAIYsDIAC7BAAhjgMBALkEACGSA0AA1gQAIasDAgCKBQAhrwMQAIIFACGwAxAAnwUAIbEDAgCKBQAhsgMAAKAFACAGDwAA0wgAIBgAAKMGACAcAADPCAAgHQAA2AgAIJIDAAC4BQAgsAMAALgFACAUDwAAjgUAIBgAANgEACAcAACDBQAgHQAAmQUAIOcCAACeBQAw6AIAACIAEOkCAACeBQAw6gIBALkEACHsAkAAvAQAIfgCAQAAAAH-AkAAvAQAIYsDIAC7BAAhjgMBALkEACGSA0AA1gQAIasDAgCKBQAhrwMQAIIFACGwAxAAnwUAIbEDAgCKBQAhsgMAAKAFACDkAwAAnQUAIAMAAAAiACABAAAjADACAAAkACASDwAAjgUAIBMAAJwFACDnAgAAmwUAMOgCAAAmABDpAgAAmwUAMOoCAQC5BAAh7AJAALwEACH4AgEAuQQAIf4CQAC8BAAhiwMgALsEACGSA0AA1gQAIaYDAQC6BAAhpwMBALkEACGoAwEAuQQAIakDAQC5BAAhqgMBALkEACGrAwIAigUAIawDAQC6BAAhBQ8AANMIACATAADWCAAgkgMAALgFACCmAwAAuAUAIKwDAAC4BQAgEg8AAI4FACATAACcBQAg5wIAAJsFADDoAgAAJgAQ6QIAAJsFADDqAgEAuQQAIewCQAC8BAAh-AIBAAAAAf4CQAC8BAAhiwMgALsEACGSA0AA1gQAIaYDAQC6BAAhpwMBALkEACGoAwEAuQQAIakDAQC5BAAhqgMBALkEACGrAwIAigUAIawDAQC6BAAhAwAAACYAIAEAACcAMAIAACgAIAkOAACZBQAgEQAAmAUAIBQAAJoFACDnAgAAlwUAMOgCAAAqABDpAgAAlwUAMPgCAQC5BAAhrQMBALkEACGuAwEAuQQAIQEAAAAqACADDgAA2AgAIBEAANcIACAUAADZCAAgCg4AAJkFACARAACYBQAgFAAAmgUAIOcCAACXBQAw6AIAACoAEOkCAACXBQAw-AIBAAAAAa0DAQC5BAAhrgMBALkEACHjAwAAlgUAIAMAAAAqACABAAAsADACAAAtACABAAAAKgAgBxIAAIsFACATAACVBQAg5wIAAJQFADDoAgAAMAAQ6QIAAJQFADCMAwEAuQQAIaYDAQC5BAAhAhIAANIIACATAADWCAAgCBIAAIsFACATAACVBQAg5wIAAJQFADDoAgAAMAAQ6QIAAJQFADCMAwEAuQQAIaYDAQC5BAAh4gMAAJMFACADAAAAMAAgAQAAMQAwAgAAMgAgAwAAACYAIAEAACcAMAIAACgAIAEAAAAwACABAAAAJgAgCA8AAI4FACAVAACSBQAg5wIAAJEFADDoAgAANwAQ6QIAAJEFADDqAgEAuQQAIesCAQC5BAAh7AJAALwEACECDwAA0wgAIBUAANUIACAJDwAAjgUAIBUAAJIFACDnAgAAkQUAMOgCAAA3ABDpAgAAkQUAMOoCAQC5BAAh6wIBALkEACHsAkAAvAQAIeEDAACQBQAgAwAAADcAIAEAADgAMAIAADkAIAMAAAA3ACABAAA4ADACAAA5ACABAAAANwAgCA8AAI4FACAQAACPBQAg5wIAAI0FADDoAgAAPQAQ6QIAAI0FADDqAgEAuQQAIfgCAQC5BAAh-QIBALkEACECDwAA0wgAIBAAANQIACAJDwAAjgUAIBAAAI8FACDnAgAAjQUAMOgCAAA9ABDpAgAAjQUAMOoCAQC5BAAh-AIBAAAAAfkCAQC5BAAh4AMAAIwFACADAAAAPQAgAQAAPgAwAgAAPwAgAQAAACIAIAEAAAAmACABAAAANwAgAQAAAD0AIAMAAAAPACABAAAQADACAAARACAREgAAiwUAIBoAAIgFACDnAgAAiQUAMOgCAABGABDpAgAAiQUAMOwCQAC8BAAh-AIBALkEACH-AkAAvAQAIYIDAQC5BAAhiwMgALsEACGMAwEAuQQAIY0DAQC5BAAhjgMBALkEACGPAxAAggUAIZADAgCKBQAhkQMQAIIFACGSA0AA1gQAIQMSAADSCAAgGgAA0QgAIJIDAAC4BQAgERIAAIsFACAaAACIBQAg5wIAAIkFADDoAgAARgAQ6QIAAIkFADDsAkAAvAQAIfgCAQAAAAH-AkAAvAQAIYIDAQC5BAAhiwMgALsEACGMAwEAuQQAIY0DAQC5BAAhjgMBALkEACGPAxAAggUAIZADAgCKBQAhkQMQAIIFACGSA0AA1gQAIQMAAABGACABAABHADACAABIACADAAAARgAgAQAARwAwAgAASAAgDxoAAIgFACDnAgAAhQUAMOgCAABLABDpAgAAhQUAMOwCQAC8BAAh-AIBALkEACH-AkAAvAQAIYIDAQC5BAAhhAMAAIYFhAMihQMBALoEACGGAwEAugQAIYcDEACCBQAhiQMAAIcFiQMiigNAANYEACGLAyAAuwQAIQQaAADRCAAghQMAALgFACCGAwAAuAUAIIoDAAC4BQAgDxoAAIgFACDnAgAAhQUAMOgCAABLABDpAgAAhQUAMOwCQAC8BAAh-AIBAAAAAf4CQAC8BAAhggMBALkEACGEAwAAhgWEAyKFAwEAugQAIYYDAQAAAAGHAxAAggUAIYkDAACHBYkDIooDQADWBAAhiwMgALsEACEDAAAASwAgAQAATAAwAgAATQAgAQAAAEYAIAEAAABLACADAAAAMAAgAQAAMQAwAgAAMgAgAQAAAA8AIAEAAABGACABAAAAMAAgAQAAAA8AIBkDAADXBAAgGQAAgwUAIBsAAIQFACDnAgAAgAUAMOgCAABWABDpAgAAgAUAMOwCQAC8BAAh-AIBALkEACH-AkAAvAQAIYkDAACBBZYDIosDIAC7BAAhkgNAANYEACGTAwEAuQQAIZQDAQC5BAAhlgMQAIIFACGXAxAAggUAIZgDEACCBQAhmQMQAIIFACGaAxAAggUAIZsDAQC5BAAhnAMBALkEACGdAwEAuQQAIZ4DAQC5BAAhnwMBALoEACGgAwEAuQQAIQUDAACiBgAgGQAAzwgAIBsAANAIACCSAwAAuAUAIJ8DAAC4BQAgGQMAANcEACAZAACDBQAgGwAAhAUAIOcCAACABQAw6AIAAFYAEOkCAACABQAw7AJAALwEACH4AgEAAAAB_gJAALwEACGJAwAAgQWWAyKLAyAAuwQAIZIDQADWBAAhkwMBAAAAAZQDAQC5BAAhlgMQAIIFACGXAxAAggUAIZgDEACCBQAhmQMQAIIFACGaAxAAggUAIZsDAQC5BAAhnAMBALkEACGdAwEAuQQAIZ4DAQC5BAAhnwMBALoEACGgAwEAuQQAIQMAAABWACABAABXADACAABYACABAAAAAwAgAQAAAAcAIAEAAABWACABAAAAAQAgFAQAAPsEACAFAAD8BAAgBgAA_QQAIAcAAP4EACAeAAD_BAAg5wIAAPgEADDoAgAAXgAQ6QIAAPgEADDsAkAAvAQAIfgCAQC5BAAh-QIBALkEACH-AkAAvAQAIYkDAAD6BN8DIosDIAC7BAAhkgNAANYEACHZAwEAuQQAIdoDIAC7BAAh2wMBALoEACHdAwAA-QTdAyLfAyAAuwQAIQcEAADKCAAgBQAAywgAIAYAAMwIACAHAADNCAAgHgAAzggAIJIDAAC4BQAg2wMAALgFACADAAAAXgAgAQAAXwAwAgAAAQAgAwAAAF4AIAEAAF8AMAIAAAEAIAMAAABeACABAABfADACAAABACARBAAAxQgAIAUAAMYIACAGAADHCAAgBwAAyAgAIB4AAMkIACDsAkAAAAAB-AIBAAAAAfkCAQAAAAH-AkAAAAABiQMAAADfAwKLAyAAAAABkgNAAAAAAdkDAQAAAAHaAyAAAAAB2wMBAAAAAd0DAAAA3QMC3wMgAAAAAQEkAABjACAM7AJAAAAAAfgCAQAAAAH5AgEAAAAB_gJAAAAAAYkDAAAA3wMCiwMgAAAAAZIDQAAAAAHZAwEAAAAB2gMgAAAAAdsDAQAAAAHdAwAAAN0DAt8DIAAAAAEBJAAAZQAwASQAAGUAMBEEAACSCAAgBQAAkwgAIAYAAJQIACAHAACVCAAgHgAAlggAIOwCQACyBQAh-AIBALMFACH5AgEAswUAIf4CQACyBQAhiQMAAJEI3wMiiwMgAL0FACGSA0AA1QUAIdkDAQCzBQAh2gMgAL0FACHbAwEAvAUAId0DAACQCN0DIt8DIAC9BQAhAgAAAAEAICQAAGgAIAzsAkAAsgUAIfgCAQCzBQAh-QIBALMFACH-AkAAsgUAIYkDAACRCN8DIosDIAC9BQAhkgNAANUFACHZAwEAswUAIdoDIAC9BQAh2wMBALwFACHdAwAAkAjdAyLfAyAAvQUAIQIAAABeACAkAABqACACAAAAXgAgJAAAagAgAwAAAAEAICsAAGMAICwAAGgAIAEAAAABACABAAAAXgAgBQsAAI0IACAxAACPCAAgMgAAjggAIJIDAAC4BQAg2wMAALgFACAP5wIAAPEEADDoAgAAcQAQ6QIAAPEEADDsAkAAqgQAIfgCAQCpBAAh-QIBAKkEACH-AkAAqgQAIYkDAADzBN8DIosDIACyBAAhkgNAAMIEACHZAwEAqQQAIdoDIACyBAAh2wMBALEEACHdAwAA8gTdAyLfAyAAsgQAIQMAAABeACABAABwADAwAABxACADAAAAXgAgAQAAXwAwAgAAAQAgAQAAAAUAIAEAAAAFACADAAAAAwAgAQAABAAwAgAABQAgAwAAAAMAIAEAAAQAMAIAAAUAIAMAAAADACABAAAEADACAAAFACAJAwAAjAgAIOwCQAAAAAH4AgEAAAAB_gJAAAAAAZQDAQAAAAHMA0AAAAAB1gMBAAAAAdcDAQAAAAHYAwEAAAABASQAAHkAIAjsAkAAAAAB-AIBAAAAAf4CQAAAAAGUAwEAAAABzANAAAAAAdYDAQAAAAHXAwEAAAAB2AMBAAAAAQEkAAB7ADABJAAAewAwCQMAAIsIACDsAkAAsgUAIfgCAQCzBQAh_gJAALIFACGUAwEAswUAIcwDQACyBQAh1gMBALMFACHXAwEAvAUAIdgDAQC8BQAhAgAAAAUAICQAAH4AIAjsAkAAsgUAIfgCAQCzBQAh_gJAALIFACGUAwEAswUAIcwDQACyBQAh1gMBALMFACHXAwEAvAUAIdgDAQC8BQAhAgAAAAMAICQAAIABACACAAAAAwAgJAAAgAEAIAMAAAAFACArAAB5ACAsAAB-ACABAAAABQAgAQAAAAMAIAULAACICAAgMQAAiggAIDIAAIkIACDXAwAAuAUAINgDAAC4BQAgC-cCAADwBAAw6AIAAIcBABDpAgAA8AQAMOwCQACqBAAh-AIBAKkEACH-AkAAqgQAIZQDAQCpBAAhzANAAKoEACHWAwEAqQQAIdcDAQCxBAAh2AMBALEEACEDAAAAAwAgAQAAhgEAMDAAAIcBACADAAAAAwAgAQAABAAwAgAABQAgAQAAAAkAIAEAAAAJACADAAAABwAgAQAACAAwAgAACQAgAwAAAAcAIAEAAAgAMAIAAAkAIAMAAAAHACABAAAIADACAAAJACAOAwAAhwgAIOwCQAAAAAH4AgEAAAAB_gJAAAAAAZQDAQAAAAHNAwEAAAABzgMBAAAAAc8DAQAAAAHQAwEAAAAB0QMBAAAAAdIDQAAAAAHTA0AAAAAB1AMBAAAAAdUDAQAAAAEBJAAAjwEAIA3sAkAAAAAB-AIBAAAAAf4CQAAAAAGUAwEAAAABzQMBAAAAAc4DAQAAAAHPAwEAAAAB0AMBAAAAAdEDAQAAAAHSA0AAAAAB0wNAAAAAAdQDAQAAAAHVAwEAAAABASQAAJEBADABJAAAkQEAMA4DAACGCAAg7AJAALIFACH4AgEAswUAIf4CQACyBQAhlAMBALMFACHNAwEAswUAIc4DAQCzBQAhzwMBALwFACHQAwEAvAUAIdEDAQC8BQAh0gNAANUFACHTA0AA1QUAIdQDAQC8BQAh1QMBALwFACECAAAACQAgJAAAlAEAIA3sAkAAsgUAIfgCAQCzBQAh_gJAALIFACGUAwEAswUAIc0DAQCzBQAhzgMBALMFACHPAwEAvAUAIdADAQC8BQAh0QMBALwFACHSA0AA1QUAIdMDQADVBQAh1AMBALwFACHVAwEAvAUAIQIAAAAHACAkAACWAQAgAgAAAAcAICQAAJYBACADAAAACQAgKwAAjwEAICwAAJQBACABAAAACQAgAQAAAAcAIAoLAACDCAAgMQAAhQgAIDIAAIQIACDPAwAAuAUAINADAAC4BQAg0QMAALgFACDSAwAAuAUAINMDAAC4BQAg1AMAALgFACDVAwAAuAUAIBDnAgAA7wQAMOgCAACdAQAQ6QIAAO8EADDsAkAAqgQAIfgCAQCpBAAh_gJAAKoEACGUAwEAqQQAIc0DAQCpBAAhzgMBAKkEACHPAwEAsQQAIdADAQCxBAAh0QMBALEEACHSA0AAwgQAIdMDQADCBAAh1AMBALEEACHVAwEAsQQAIQMAAAAHACABAACcAQAwMAAAnQEAIAMAAAAHACABAAAIADACAAAJACAJ5wIAAO4EADDoAgAAowEAEOkCAADuBAAw7AJAALwEACH4AgEAAAAB_gJAALwEACGuAwEAuQQAIcsDAQC5BAAhzANAALwEACEBAAAAoAEAIAEAAACgAQAgCecCAADuBAAw6AIAAKMBABDpAgAA7gQAMOwCQAC8BAAh-AIBALkEACH-AkAAvAQAIa4DAQC5BAAhywMBALkEACHMA0AAvAQAIQADAAAAowEAIAEAAKQBADACAACgAQAgAwAAAKMBACABAACkAQAwAgAAoAEAIAMAAACjAQAgAQAApAEAMAIAAKABACAG7AJAAAAAAfgCAQAAAAH-AkAAAAABrgMBAAAAAcsDAQAAAAHMA0AAAAABASQAAKgBACAG7AJAAAAAAfgCAQAAAAH-AkAAAAABrgMBAAAAAcsDAQAAAAHMA0AAAAABASQAAKoBADABJAAAqgEAMAbsAkAAsgUAIfgCAQCzBQAh_gJAALIFACGuAwEAswUAIcsDAQCzBQAhzANAALIFACECAAAAoAEAICQAAK0BACAG7AJAALIFACH4AgEAswUAIf4CQACyBQAhrgMBALMFACHLAwEAswUAIcwDQACyBQAhAgAAAKMBACAkAACvAQAgAgAAAKMBACAkAACvAQAgAwAAAKABACArAACoAQAgLAAArQEAIAEAAACgAQAgAQAAAKMBACADCwAAgAgAIDEAAIIIACAyAACBCAAgCecCAADtBAAw6AIAALYBABDpAgAA7QQAMOwCQACqBAAh-AIBAKkEACH-AkAAqgQAIa4DAQCpBAAhywMBAKkEACHMA0AAqgQAIQMAAACjAQAgAQAAtQEAMDAAALYBACADAAAAowEAIAEAAKQBADACAACgAQAgEQMAANcEACDnAgAA7AQAMOgCAAALABDpAgAA7AQAMOwCQAC8BAAh-AIBAAAAAf4CQAC8BAAhkgNAANYEACGUAwEAAAABwwMBALkEACHEAwEAuQQAIcUDAQC5BAAhxgMBALoEACHHAwEAuQQAIcgDAQC5BAAhyQMBALkEACHKAwEAuQQAIQEAAAC5AQAgAQAAALkBACADAwAAogYAIJIDAAC4BQAgxgMAALgFACADAAAACwAgAQAAvAEAMAIAALkBACADAAAACwAgAQAAvAEAMAIAALkBACADAAAACwAgAQAAvAEAMAIAALkBACAOAwAA_wcAIOwCQAAAAAH4AgEAAAAB_gJAAAAAAZIDQAAAAAGUAwEAAAABwwMBAAAAAcQDAQAAAAHFAwEAAAABxgMBAAAAAccDAQAAAAHIAwEAAAAByQMBAAAAAcoDAQAAAAEBJAAAwAEAIA3sAkAAAAAB-AIBAAAAAf4CQAAAAAGSA0AAAAABlAMBAAAAAcMDAQAAAAHEAwEAAAABxQMBAAAAAcYDAQAAAAHHAwEAAAAByAMBAAAAAckDAQAAAAHKAwEAAAABASQAAMIBADABJAAAwgEAMA4DAAD-BwAg7AJAALIFACH4AgEAswUAIf4CQACyBQAhkgNAANUFACGUAwEAswUAIcMDAQCzBQAhxAMBALMFACHFAwEAswUAIcYDAQC8BQAhxwMBALMFACHIAwEAswUAIckDAQCzBQAhygMBALMFACECAAAAuQEAICQAAMUBACAN7AJAALIFACH4AgEAswUAIf4CQACyBQAhkgNAANUFACGUAwEAswUAIcMDAQCzBQAhxAMBALMFACHFAwEAswUAIcYDAQC8BQAhxwMBALMFACHIAwEAswUAIckDAQCzBQAhygMBALMFACECAAAACwAgJAAAxwEAIAIAAAALACAkAADHAQAgAwAAALkBACArAADAAQAgLAAAxQEAIAEAAAC5AQAgAQAAAAsAIAULAAD7BwAgMQAA_QcAIDIAAPwHACCSAwAAuAUAIMYDAAC4BQAgEOcCAADrBAAw6AIAAM4BABDpAgAA6wQAMOwCQACqBAAh-AIBAKkEACH-AkAAqgQAIZIDQADCBAAhlAMBAKkEACHDAwEAqQQAIcQDAQCpBAAhxQMBAKkEACHGAwEAsQQAIccDAQCpBAAhyAMBAKkEACHJAwEAqQQAIcoDAQCpBAAhAwAAAAsAIAEAAM0BADAwAADOAQAgAwAAAAsAIAEAALwBADACAAC5AQAgAQAAABYAIAEAAAAWACADAAAAEwAgAQAAFQAwAgAAFgAgAwAAABMAIAEAABUAMAIAABYAIAMAAAATACABAAAVADACAAAWACAPCAAA-gcAIAkAAPgHACAKAAD5BwAg7AJAAAAAAfgCAQAAAAH5AgEAAAAB-gIBAAAAAfwCAQAAAAH-AkAAAAABiwMgAAAAAZIDQAAAAAG_AwEAAAABwAMBAAAAAcEDAQAAAAHCAwEAAAABASQAANYBACAM7AJAAAAAAfgCAQAAAAH5AgEAAAAB-gIBAAAAAfwCAQAAAAH-AkAAAAABiwMgAAAAAZIDQAAAAAG_AwEAAAABwAMBAAAAAcEDAQAAAAHCAwEAAAABASQAANgBADABJAAA2AEAMAEAAAATACAPCAAA4AcAIAkAAOEHACAKAADiBwAg7AJAALIFACH4AgEAswUAIfkCAQCzBQAh-gIBALMFACH8AgEAvAUAIf4CQACyBQAhiwMgAL0FACGSA0AA1QUAIb8DAQC8BQAhwAMBALwFACHBAwEAvAUAIcIDAQC8BQAhAgAAABYAICQAANwBACAM7AJAALIFACH4AgEAswUAIfkCAQCzBQAh-gIBALMFACH8AgEAvAUAIf4CQACyBQAhiwMgAL0FACGSA0AA1QUAIb8DAQC8BQAhwAMBALwFACHBAwEAvAUAIcIDAQC8BQAhAgAAABMAICQAAN4BACACAAAAEwAgJAAA3gEAIAEAAAATACADAAAAFgAgKwAA1gEAICwAANwBACABAAAAFgAgAQAAABMAIAkLAADdBwAgMQAA3wcAIDIAAN4HACD8AgAAuAUAIJIDAAC4BQAgvwMAALgFACDAAwAAuAUAIMEDAAC4BQAgwgMAALgFACAP5wIAAOoEADDoAgAA5gEAEOkCAADqBAAw7AJAAKoEACH4AgEAqQQAIfkCAQCpBAAh-gIBAKkEACH8AgEAsQQAIf4CQACqBAAhiwMgALIEACGSA0AAwgQAIb8DAQCxBAAhwAMBALEEACHBAwEAsQQAIcIDAQCxBAAhAwAAABMAIAEAAOUBADAwAADmAQAgAwAAABMAIAEAABUAMAIAABYAIAEAAAAaACABAAAAGgAgAwAAABgAIAEAABkAMAIAABoAIAMAAAAYACABAAAZADACAAAaACADAAAAGAAgAQAAGQAwAgAAGgAgFAwAALgHACANAADcBwAgDgAAuQcAIBQAALoHACAWAAC7BwAgFwAAvAcAIOwCQAAAAAH4AgEAAAAB-QIBAAAAAfoCAQAAAAH7AgEAAAAB_gJAAAAAAYkDAAAAvAMCiwMgAAAAAZIDQAAAAAG5AwEAAAABugMBAAAAAbwDAQAAAAG9AyAAAAABvgMgAAAAAQEkAADuAQAgDuwCQAAAAAH4AgEAAAAB-QIBAAAAAfoCAQAAAAH7AgEAAAAB_gJAAAAAAYkDAAAAvAMCiwMgAAAAAZIDQAAAAAG5AwEAAAABugMBAAAAAbwDAQAAAAG9AyAAAAABvgMgAAAAAQEkAADwAQAwASQAAPABADABAAAAHgAgFAwAALQGACANAADbBwAgDgAAtQYAIBQAALYGACAWAAC3BgAgFwAAuAYAIOwCQACyBQAh-AIBALMFACH5AgEAswUAIfoCAQCzBQAh-wIBALwFACH-AkAAsgUAIYkDAACyBrwDIosDIAC9BQAhkgNAANUFACG5AwEAswUAIboDAQC8BQAhvAMBALwFACG9AyAAvQUAIb4DIAC9BQAhAgAAABoAICQAAPQBACAO7AJAALIFACH4AgEAswUAIfkCAQCzBQAh-gIBALMFACH7AgEAvAUAIf4CQACyBQAhiQMAALIGvAMiiwMgAL0FACGSA0AA1QUAIbkDAQCzBQAhugMBALwFACG8AwEAvAUAIb0DIAC9BQAhvgMgAL0FACECAAAAGAAgJAAA9gEAIAIAAAAYACAkAAD2AQAgAQAAAB4AIAMAAAAaACArAADuAQAgLAAA9AEAIAEAAAAaACABAAAAGAAgBwsAANgHACAxAADaBwAgMgAA2QcAIPsCAAC4BQAgkgMAALgFACC6AwAAuAUAILwDAAC4BQAgEecCAADmBAAw6AIAAP4BABDpAgAA5gQAMOwCQACqBAAh-AIBAKkEACH5AgEAqQQAIfoCAQCpBAAh-wIBALEEACH-AkAAqgQAIYkDAADnBLwDIosDIACyBAAhkgNAAMIEACG5AwEAqQQAIboDAQCxBAAhvAMBALEEACG9AyAAsgQAIb4DIACyBAAhAwAAABgAIAEAAP0BADAwAAD-AQAgAwAAABgAIAEAABkAMAIAABoAIAEAAAAkACABAAAAJAAgAwAAACIAIAEAACMAMAIAACQAIAMAAAAiACABAAAjADACAAAkACADAAAAIgAgAQAAIwAwAgAAJAAgEA8AANcHACAYAAC0BwAgHAAAtQcAIB0AALYHACDqAgEAAAAB7AJAAAAAAfgCAQAAAAH-AkAAAAABiwMgAAAAAY4DAQAAAAGSA0AAAAABqwMCAAAAAa8DEAAAAAGwAxAAAAABsQMCAAAAAbIDgAAAAAEBJAAAhgIAIAzqAgEAAAAB7AJAAAAAAfgCAQAAAAH-AkAAAAABiwMgAAAAAY4DAQAAAAGSA0AAAAABqwMCAAAAAa8DEAAAAAGwAxAAAAABsQMCAAAAAbIDgAAAAAEBJAAAiAIAMAEkAACIAgAwEA8AANYHACAYAACTBwAgHAAAlAcAIB0AAJUHACDqAgEAswUAIewCQACyBQAh-AIBALMFACH-AkAAsgUAIYsDIAC9BQAhjgMBALMFACGSA0AA1QUAIasDAgDdBQAhrwMQANMFACGwAxAAkQcAIbEDAgDdBQAhsgOAAAAAAQIAAAAkACAkAACLAgAgDOoCAQCzBQAh7AJAALIFACH4AgEAswUAIf4CQACyBQAhiwMgAL0FACGOAwEAswUAIZIDQADVBQAhqwMCAN0FACGvAxAA0wUAIbADEACRBwAhsQMCAN0FACGyA4AAAAABAgAAACIAICQAAI0CACACAAAAIgAgJAAAjQIAIAMAAAAkACArAACGAgAgLAAAiwIAIAEAAAAkACABAAAAIgAgBwsAANEHACAxAADUBwAgMgAA0wcAIKMBAADSBwAgpAEAANUHACCSAwAAuAUAILADAAC4BQAgD-cCAADgBAAw6AIAAJQCABDpAgAA4AQAMOoCAQCpBAAh7AJAAKoEACH4AgEAqQQAIf4CQACqBAAhiwMgALIEACGOAwEAqQQAIZIDQADCBAAhqwMCAMwEACGvAxAAwAQAIbADEADhBAAhsQMCAMwEACGyAwAA4gQAIAMAAAAiACABAACTAgAwMAAAlAIAIAMAAAAiACABAAAjADACAAAkACABAAAAPwAgAQAAAD8AIAMAAAA9ACABAAA-ADACAAA_ACADAAAAPQAgAQAAPgAwAgAAPwAgAwAAAD0AIAEAAD4AMAIAAD8AIAUPAADQBwAgEAAA8gYAIOoCAQAAAAH4AgEAAAAB-QIBAAAAAQEkAACcAgAgA-oCAQAAAAH4AgEAAAAB-QIBAAAAAQEkAACeAgAwASQAAJ4CADAFDwAAzwcAIBAAAMQGACDqAgEAswUAIfgCAQCzBQAh-QIBALMFACECAAAAPwAgJAAAoQIAIAPqAgEAswUAIfgCAQCzBQAh-QIBALMFACECAAAAPQAgJAAAowIAIAIAAAA9ACAkAACjAgAgAwAAAD8AICsAAJwCACAsAAChAgAgAQAAAD8AIAEAAAA9ACADCwAAzAcAIDEAAM4HACAyAADNBwAgBucCAADfBAAw6AIAAKoCABDpAgAA3wQAMOoCAQCpBAAh-AIBAKkEACH5AgEAqQQAIQMAAAA9ACABAACpAgAwMAAAqgIAIAMAAAA9ACABAAA-ADACAAA_ACABAAAALQAgAQAAAC0AIAMAAAAqACABAAAsADACAAAtACADAAAAKgAgAQAALAAwAgAALQAgAwAAACoAIAEAACwAMAIAAC0AIAYOAADvBgAgEQAAywcAIBQAAPAGACD4AgEAAAABrQMBAAAAAa4DAQAAAAEBJAAAsgIAIAP4AgEAAAABrQMBAAAAAa4DAQAAAAEBJAAAtAIAMAEkAAC0AgAwBg4AANAGACARAADKBwAgFAAA0QYAIPgCAQCzBQAhrQMBALMFACGuAwEAswUAIQIAAAAtACAkAAC3AgAgA_gCAQCzBQAhrQMBALMFACGuAwEAswUAIQIAAAAqACAkAAC5AgAgAgAAACoAICQAALkCACADAAAALQAgKwAAsgIAICwAALcCACABAAAALQAgAQAAACoAIAMLAADHBwAgMQAAyQcAIDIAAMgHACAG5wIAAN4EADDoAgAAwAIAEOkCAADeBAAw-AIBAKkEACGtAwEAqQQAIa4DAQCpBAAhAwAAACoAIAEAAL8CADAwAADAAgAgAwAAACoAIAEAACwAMAIAAC0AIAEAAAAyACABAAAAMgAgAwAAADAAIAEAADEAMAIAADIAIAMAAAAwACABAAAxADACAAAyACADAAAAMAAgAQAAMQAwAgAAMgAgBBIAAO0GACATAACgBwAgjAMBAAAAAaYDAQAAAAEBJAAAyAIAIAKMAwEAAAABpgMBAAAAAQEkAADKAgAwASQAAMoCADAEEgAA6wYAIBMAAJ4HACCMAwEAswUAIaYDAQCzBQAhAgAAADIAICQAAM0CACACjAMBALMFACGmAwEAswUAIQIAAAAwACAkAADPAgAgAgAAADAAICQAAM8CACADAAAAMgAgKwAAyAIAICwAAM0CACABAAAAMgAgAQAAADAAIAMLAADEBwAgMQAAxgcAIDIAAMUHACAF5wIAAN0EADDoAgAA1gIAEOkCAADdBAAwjAMBAKkEACGmAwEAqQQAIQMAAAAwACABAADVAgAwMAAA1gIAIAMAAAAwACABAAAxADACAAAyACABAAAAKAAgAQAAACgAIAMAAAAmACABAAAnADACAAAoACADAAAAJgAgAQAAJwAwAgAAKAAgAwAAACYAIAEAACcAMAIAACgAIA8PAADfBgAgEwAAhgcAIOoCAQAAAAHsAkAAAAAB-AIBAAAAAf4CQAAAAAGLAyAAAAABkgNAAAAAAaYDAQAAAAGnAwEAAAABqAMBAAAAAakDAQAAAAGqAwEAAAABqwMCAAAAAawDAQAAAAEBJAAA3gIAIA3qAgEAAAAB7AJAAAAAAfgCAQAAAAH-AkAAAAABiwMgAAAAAZIDQAAAAAGmAwEAAAABpwMBAAAAAagDAQAAAAGpAwEAAAABqgMBAAAAAasDAgAAAAGsAwEAAAABASQAAOACADABJAAA4AIAMAEAAAAqACAPDwAA3QYAIBMAAIQHACDqAgEAswUAIewCQACyBQAh-AIBALMFACH-AkAAsgUAIYsDIAC9BQAhkgNAANUFACGmAwEAvAUAIacDAQCzBQAhqAMBALMFACGpAwEAswUAIaoDAQCzBQAhqwMCAN0FACGsAwEAvAUAIQIAAAAoACAkAADkAgAgDeoCAQCzBQAh7AJAALIFACH4AgEAswUAIf4CQACyBQAhiwMgAL0FACGSA0AA1QUAIaYDAQC8BQAhpwMBALMFACGoAwEAswUAIakDAQCzBQAhqgMBALMFACGrAwIA3QUAIawDAQC8BQAhAgAAACYAICQAAOYCACACAAAAJgAgJAAA5gIAIAEAAAAqACADAAAAKAAgKwAA3gIAICwAAOQCACABAAAAKAAgAQAAACYAIAgLAAC_BwAgMQAAwgcAIDIAAMEHACCjAQAAwAcAIKQBAADDBwAgkgMAALgFACCmAwAAuAUAIKwDAAC4BQAgEOcCAADcBAAw6AIAAO4CABDpAgAA3AQAMOoCAQCpBAAh7AJAAKoEACH4AgEAqQQAIf4CQACqBAAhiwMgALIEACGSA0AAwgQAIaYDAQCxBAAhpwMBAKkEACGoAwEAqQQAIakDAQCpBAAhqgMBAKkEACGrAwIAzAQAIawDAQCxBAAhAwAAACYAIAEAAO0CADAwAADuAgAgAwAAACYAIAEAACcAMAIAACgAIBAKAADbBAAg5wIAANoEADDoAgAAHgAQ6QIAANoEADDsAkAAvAQAIfgCAQAAAAH5AgEAuQQAIfoCAQAAAAH7AgEAugQAIf4CQAC8BAAhiwMgALsEACGSA0AA1gQAIaIDAQC6BAAhowMBALoEACGkAwEAugQAIaUDAQC6BAAhAQAAAPECACABAAAA8QIAIAcKAAC-BwAg-wIAALgFACCSAwAAuAUAIKIDAAC4BQAgowMAALgFACCkAwAAuAUAIKUDAAC4BQAgAwAAAB4AIAEAAPQCADACAADxAgAgAwAAAB4AIAEAAPQCADACAADxAgAgAwAAAB4AIAEAAPQCADACAADxAgAgDQoAAL0HACDsAkAAAAAB-AIBAAAAAfkCAQAAAAH6AgEAAAAB-wIBAAAAAf4CQAAAAAGLAyAAAAABkgNAAAAAAaIDAQAAAAGjAwEAAAABpAMBAAAAAaUDAQAAAAEBJAAA-AIAIAzsAkAAAAAB-AIBAAAAAfkCAQAAAAH6AgEAAAAB-wIBAAAAAf4CQAAAAAGLAyAAAAABkgNAAAAAAaIDAQAAAAGjAwEAAAABpAMBAAAAAaUDAQAAAAEBJAAA-gIAMAEkAAD6AgAwDQoAAKcGACDsAkAAsgUAIfgCAQCzBQAh-QIBALMFACH6AgEAswUAIfsCAQC8BQAh_gJAALIFACGLAyAAvQUAIZIDQADVBQAhogMBALwFACGjAwEAvAUAIaQDAQC8BQAhpQMBALwFACECAAAA8QIAICQAAP0CACAM7AJAALIFACH4AgEAswUAIfkCAQCzBQAh-gIBALMFACH7AgEAvAUAIf4CQACyBQAhiwMgAL0FACGSA0AA1QUAIaIDAQC8BQAhowMBALwFACGkAwEAvAUAIaUDAQC8BQAhAgAAAB4AICQAAP8CACACAAAAHgAgJAAA_wIAIAMAAADxAgAgKwAA-AIAICwAAP0CACABAAAA8QIAIAEAAAAeACAJCwAApAYAIDEAAKYGACAyAAClBgAg-wIAALgFACCSAwAAuAUAIKIDAAC4BQAgowMAALgFACCkAwAAuAUAIKUDAAC4BQAgD-cCAADZBAAw6AIAAIYDABDpAgAA2QQAMOwCQACqBAAh-AIBAKkEACH5AgEAqQQAIfoCAQCpBAAh-wIBALEEACH-AkAAqgQAIYsDIACyBAAhkgNAAMIEACGiAwEAsQQAIaMDAQCxBAAhpAMBALEEACGlAwEAsQQAIQMAAAAeACABAACFAwAwMAAAhgMAIAMAAAAeACABAAD0AgAwAgAA8QIAIAsDAADXBAAgGQAA2AQAIOcCAADVBAAw6AIAAA0AEOkCAADVBAAw7AJAALwEACH4AgEAAAAB_gJAALwEACGLAyAAuwQAIZIDQADWBAAhlAMBAAAAAQEAAACJAwAgAQAAAIkDACADAwAAogYAIBkAAKMGACCSAwAAuAUAIAMAAAANACABAACMAwAwAgAAiQMAIAMAAAANACABAACMAwAwAgAAiQMAIAMAAAANACABAACMAwAwAgAAiQMAIAgDAACgBgAgGQAAoQYAIOwCQAAAAAH4AgEAAAAB_gJAAAAAAYsDIAAAAAGSA0AAAAABlAMBAAAAAQEkAACQAwAgBuwCQAAAAAH4AgEAAAAB_gJAAAAAAYsDIAAAAAGSA0AAAAABlAMBAAAAAQEkAACSAwAwASQAAJIDADAIAwAAkgYAIBkAAJMGACDsAkAAsgUAIfgCAQCzBQAh_gJAALIFACGLAyAAvQUAIZIDQADVBQAhlAMBALMFACECAAAAiQMAICQAAJUDACAG7AJAALIFACH4AgEAswUAIf4CQACyBQAhiwMgAL0FACGSA0AA1QUAIZQDAQCzBQAhAgAAAA0AICQAAJcDACACAAAADQAgJAAAlwMAIAMAAACJAwAgKwAAkAMAICwAAJUDACABAAAAiQMAIAEAAAANACAECwAAjwYAIDEAAJEGACAyAACQBgAgkgMAALgFACAJ5wIAANQEADDoAgAAngMAEOkCAADUBAAw7AJAAKoEACH4AgEAqQQAIf4CQACqBAAhiwMgALIEACGSA0AAwgQAIZQDAQCpBAAhAwAAAA0AIAEAAJ0DADAwAACeAwAgAwAAAA0AIAEAAIwDADACAACJAwAgAQAAABEAIAEAAAARACADAAAADwAgAQAAEAAwAgAAEQAgAwAAAA8AIAEAABAAMAIAABEAIAMAAAAPACABAAAQADACAAARACAKBwAAjQYAIBIAAI4GACDsAkAAAAAB-AIBAAAAAf4CQAAAAAGLAyAAAAABjAMBAAAAAZADAgAAAAGSA0AAAAABoQMBAAAAAQEkAACmAwAgCOwCQAAAAAH4AgEAAAAB_gJAAAAAAYsDIAAAAAGMAwEAAAABkAMCAAAAAZIDQAAAAAGhAwEAAAABASQAAKgDADABJAAAqAMAMAoHAACLBgAgEgAAjAYAIOwCQACyBQAh-AIBALMFACH-AkAAsgUAIYsDIAC9BQAhjAMBALMFACGQAwIA3QUAIZIDQADVBQAhoQMBALMFACECAAAAEQAgJAAAqwMAIAjsAkAAsgUAIfgCAQCzBQAh_gJAALIFACGLAyAAvQUAIYwDAQCzBQAhkAMCAN0FACGSA0AA1QUAIaEDAQCzBQAhAgAAAA8AICQAAK0DACACAAAADwAgJAAArQMAIAMAAAARACArAACmAwAgLAAAqwMAIAEAAAARACABAAAADwAgBgsAAIYGACAxAACJBgAgMgAAiAYAIKMBAACHBgAgpAEAAIoGACCSAwAAuAUAIAvnAgAA0wQAMOgCAAC0AwAQ6QIAANMEADDsAkAAqgQAIfgCAQCpBAAh_gJAAKoEACGLAyAAsgQAIYwDAQCpBAAhkAMCAMwEACGSA0AAwgQAIaEDAQCpBAAhAwAAAA8AIAEAALMDADAwAAC0AwAgAwAAAA8AIAEAABAAMAIAABEAIAEAAABYACABAAAAWAAgAwAAAFYAIAEAAFcAMAIAAFgAIAMAAABWACABAABXADACAABYACADAAAAVgAgAQAAVwAwAgAAWAAgFgMAAIMGACAZAACEBgAgGwAAhQYAIOwCQAAAAAH4AgEAAAAB_gJAAAAAAYkDAAAAlgMCiwMgAAAAAZIDQAAAAAGTAwEAAAABlAMBAAAAAZYDEAAAAAGXAxAAAAABmAMQAAAAAZkDEAAAAAGaAxAAAAABmwMBAAAAAZwDAQAAAAGdAwEAAAABngMBAAAAAZ8DAQAAAAGgAwEAAAABASQAALwDACAT7AJAAAAAAfgCAQAAAAH-AkAAAAABiQMAAACWAwKLAyAAAAABkgNAAAAAAZMDAQAAAAGUAwEAAAABlgMQAAAAAZcDEAAAAAGYAxAAAAABmQMQAAAAAZoDEAAAAAGbAwEAAAABnAMBAAAAAZ0DAQAAAAGeAwEAAAABnwMBAAAAAaADAQAAAAEBJAAAvgMAMAEkAAC-AwAwFgMAAOgFACAZAADpBQAgGwAA6gUAIOwCQACyBQAh-AIBALMFACH-AkAAsgUAIYkDAADnBZYDIosDIAC9BQAhkgNAANUFACGTAwEAswUAIZQDAQCzBQAhlgMQANMFACGXAxAA0wUAIZgDEADTBQAhmQMQANMFACGaAxAA0wUAIZsDAQCzBQAhnAMBALMFACGdAwEAswUAIZ4DAQCzBQAhnwMBALwFACGgAwEAswUAIQIAAABYACAkAADBAwAgE-wCQACyBQAh-AIBALMFACH-AkAAsgUAIYkDAADnBZYDIosDIAC9BQAhkgNAANUFACGTAwEAswUAIZQDAQCzBQAhlgMQANMFACGXAxAA0wUAIZgDEADTBQAhmQMQANMFACGaAxAA0wUAIZsDAQCzBQAhnAMBALMFACGdAwEAswUAIZ4DAQCzBQAhnwMBALwFACGgAwEAswUAIQIAAABWACAkAADDAwAgAgAAAFYAICQAAMMDACADAAAAWAAgKwAAvAMAICwAAMEDACABAAAAWAAgAQAAAFYAIAcLAADiBQAgMQAA5QUAIDIAAOQFACCjAQAA4wUAIKQBAADmBQAgkgMAALgFACCfAwAAuAUAIBbnAgAAzwQAMOgCAADKAwAQ6QIAAM8EADDsAkAAqgQAIfgCAQCpBAAh_gJAAKoEACGJAwAA0ASWAyKLAyAAsgQAIZIDQADCBAAhkwMBAKkEACGUAwEAqQQAIZYDEADABAAhlwMQAMAEACGYAxAAwAQAIZkDEADABAAhmgMQAMAEACGbAwEAqQQAIZwDAQCpBAAhnQMBAKkEACGeAwEAqQQAIZ8DAQCxBAAhoAMBAKkEACEDAAAAVgAgAQAAyQMAMDAAAMoDACADAAAAVgAgAQAAVwAwAgAAWAAgAQAAAEgAIAEAAABIACADAAAARgAgAQAARwAwAgAASAAgAwAAAEYAIAEAAEcAMAIAAEgAIAMAAABGACABAABHADACAABIACAOEgAA4QUAIBoAAOAFACDsAkAAAAAB-AIBAAAAAf4CQAAAAAGCAwEAAAABiwMgAAAAAYwDAQAAAAGNAwEAAAABjgMBAAAAAY8DEAAAAAGQAwIAAAABkQMQAAAAAZIDQAAAAAEBJAAA0gMAIAzsAkAAAAAB-AIBAAAAAf4CQAAAAAGCAwEAAAABiwMgAAAAAYwDAQAAAAGNAwEAAAABjgMBAAAAAY8DEAAAAAGQAwIAAAABkQMQAAAAAZIDQAAAAAEBJAAA1AMAMAEkAADUAwAwDhIAAN8FACAaAADeBQAg7AJAALIFACH4AgEAswUAIf4CQACyBQAhggMBALMFACGLAyAAvQUAIYwDAQCzBQAhjQMBALMFACGOAwEAswUAIY8DEADTBQAhkAMCAN0FACGRAxAA0wUAIZIDQADVBQAhAgAAAEgAICQAANcDACAM7AJAALIFACH4AgEAswUAIf4CQACyBQAhggMBALMFACGLAyAAvQUAIYwDAQCzBQAhjQMBALMFACGOAwEAswUAIY8DEADTBQAhkAMCAN0FACGRAxAA0wUAIZIDQADVBQAhAgAAAEYAICQAANkDACACAAAARgAgJAAA2QMAIAMAAABIACArAADSAwAgLAAA1wMAIAEAAABIACABAAAARgAgBgsAANgFACAxAADbBQAgMgAA2gUAIKMBAADZBQAgpAEAANwFACCSAwAAuAUAIA_nAgAAywQAMOgCAADgAwAQ6QIAAMsEADDsAkAAqgQAIfgCAQCpBAAh_gJAAKoEACGCAwEAqQQAIYsDIACyBAAhjAMBAKkEACGNAwEAqQQAIY4DAQCpBAAhjwMQAMAEACGQAwIAzAQAIZEDEADABAAhkgNAAMIEACEDAAAARgAgAQAA3wMAMDAAAOADACADAAAARgAgAQAARwAwAgAASAAgAQAAAE0AIAEAAABNACADAAAASwAgAQAATAAwAgAATQAgAwAAAEsAIAEAAEwAMAIAAE0AIAMAAABLACABAABMADACAABNACAMGgAA1wUAIOwCQAAAAAH4AgEAAAAB_gJAAAAAAYIDAQAAAAGEAwAAAIQDAoUDAQAAAAGGAwEAAAABhwMQAAAAAYkDAAAAiQMCigNAAAAAAYsDIAAAAAEBJAAA6AMAIAvsAkAAAAAB-AIBAAAAAf4CQAAAAAGCAwEAAAABhAMAAACEAwKFAwEAAAABhgMBAAAAAYcDEAAAAAGJAwAAAIkDAooDQAAAAAGLAyAAAAABASQAAOoDADABJAAA6gMAMAwaAADWBQAg7AJAALIFACH4AgEAswUAIf4CQACyBQAhggMBALMFACGEAwAA0gWEAyKFAwEAvAUAIYYDAQC8BQAhhwMQANMFACGJAwAA1AWJAyKKA0AA1QUAIYsDIAC9BQAhAgAAAE0AICQAAO0DACAL7AJAALIFACH4AgEAswUAIf4CQACyBQAhggMBALMFACGEAwAA0gWEAyKFAwEAvAUAIYYDAQC8BQAhhwMQANMFACGJAwAA1AWJAyKKA0AA1QUAIYsDIAC9BQAhAgAAAEsAICQAAO8DACACAAAASwAgJAAA7wMAIAMAAABNACArAADoAwAgLAAA7QMAIAEAAABNACABAAAASwAgCAsAAM0FACAxAADQBQAgMgAAzwUAIKMBAADOBQAgpAEAANEFACCFAwAAuAUAIIYDAAC4BQAgigMAALgFACAO5wIAAL4EADDoAgAA9gMAEOkCAAC-BAAw7AJAAKoEACH4AgEAqQQAIf4CQACqBAAhggMBAKkEACGEAwAAvwSEAyKFAwEAsQQAIYYDAQCxBAAhhwMQAMAEACGJAwAAwQSJAyKKA0AAwgQAIYsDIACyBAAhAwAAAEsAIAEAAPUDADAwAAD2AwAgAwAAAEsAIAEAAEwAMAIAAE0AIAwKAAC9BAAg5wIAALgEADDoAgAA_AMAEOkCAAC4BAAw7AJAALwEACH4AgEAAAAB-QIBALkEACH6AgEAAAAB-wIBALoEACH8AgEAugQAIf0CIAC7BAAh_gJAALwEACEBAAAA-QMAIAEAAAD5AwAgDAoAAL0EACDnAgAAuAQAMOgCAAD8AwAQ6QIAALgEADDsAkAAvAQAIfgCAQC5BAAh-QIBALkEACH6AgEAuQQAIfsCAQC6BAAh_AIBALoEACH9AiAAuwQAIf4CQAC8BAAhAwoAAMwFACD7AgAAuAUAIPwCAAC4BQAgAwAAAPwDACABAAD9AwAwAgAA-QMAIAMAAAD8AwAgAQAA_QMAMAIAAPkDACADAAAA_AMAIAEAAP0DADACAAD5AwAgCQoAAMsFACDsAkAAAAAB-AIBAAAAAfkCAQAAAAH6AgEAAAAB-wIBAAAAAfwCAQAAAAH9AiAAAAAB_gJAAAAAAQEkAACBBAAgCOwCQAAAAAH4AgEAAAAB-QIBAAAAAfoCAQAAAAH7AgEAAAAB_AIBAAAAAf0CIAAAAAH-AkAAAAABASQAAIMEADABJAAAgwQAMAkKAAC-BQAg7AJAALIFACH4AgEAswUAIfkCAQCzBQAh-gIBALMFACH7AgEAvAUAIfwCAQC8BQAh_QIgAL0FACH-AkAAsgUAIQIAAAD5AwAgJAAAhgQAIAjsAkAAsgUAIfgCAQCzBQAh-QIBALMFACH6AgEAswUAIfsCAQC8BQAh_AIBALwFACH9AiAAvQUAIf4CQACyBQAhAgAAAPwDACAkAACIBAAgAgAAAPwDACAkAACIBAAgAwAAAPkDACArAACBBAAgLAAAhgQAIAEAAAD5AwAgAQAAAPwDACAFCwAAuQUAIDEAALsFACAyAAC6BQAg-wIAALgFACD8AgAAuAUAIAvnAgAAsAQAMOgCAACPBAAQ6QIAALAEADDsAkAAqgQAIfgCAQCpBAAh-QIBAKkEACH6AgEAqQQAIfsCAQCxBAAh_AIBALEEACH9AiAAsgQAIf4CQACqBAAhAwAAAPwDACABAACOBAAwMAAAjwQAIAMAAAD8AwAgAQAA_QMAMAIAAPkDACABAAAAOQAgAQAAADkAIAMAAAA3ACABAAA4ADACAAA5ACADAAAANwAgAQAAOAAwAgAAOQAgAwAAADcAIAEAADgAMAIAADkAIAUPAAC2BQAgFQAAtwUAIOoCAQAAAAHrAgEAAAAB7AJAAAAAAQEkAACXBAAgA-oCAQAAAAHrAgEAAAAB7AJAAAAAAQEkAACZBAAwASQAAJkEADAFDwAAtAUAIBUAALUFACDqAgEAswUAIesCAQCzBQAh7AJAALIFACECAAAAOQAgJAAAnAQAIAPqAgEAswUAIesCAQCzBQAh7AJAALIFACECAAAANwAgJAAAngQAIAIAAAA3ACAkAACeBAAgAwAAADkAICsAAJcEACAsAACcBAAgAQAAADkAIAEAAAA3ACADCwAArwUAIDEAALEFACAyAACwBQAgBucCAACoBAAw6AIAAKUEABDpAgAAqAQAMOoCAQCpBAAh6wIBAKkEACHsAkAAqgQAIQMAAAA3ACABAACkBAAwMAAApQQAIAMAAAA3ACABAAA4ADACAAA5ACAG5wIAAKgEADDoAgAApQQAEOkCAACoBAAw6gIBAKkEACHrAgEAqQQAIewCQACqBAAhDgsAAKwEACAxAACvBAAgMgAArwQAIO0CAQAAAAHuAgEAAAAE7wIBAAAABPACAQAAAAHxAgEAAAAB8gIBAAAAAfMCAQAAAAH0AgEArgQAIfUCAQAAAAH2AgEAAAAB9wIBAAAAAQsLAACsBAAgMQAArQQAIDIAAK0EACDtAkAAAAAB7gJAAAAABO8CQAAAAATwAkAAAAAB8QJAAAAAAfICQAAAAAHzAkAAAAAB9AJAAKsEACELCwAArAQAIDEAAK0EACAyAACtBAAg7QJAAAAAAe4CQAAAAATvAkAAAAAE8AJAAAAAAfECQAAAAAHyAkAAAAAB8wJAAAAAAfQCQACrBAAhCO0CAgAAAAHuAgIAAAAE7wICAAAABPACAgAAAAHxAgIAAAAB8gICAAAAAfMCAgAAAAH0AgIArAQAIQjtAkAAAAAB7gJAAAAABO8CQAAAAATwAkAAAAAB8QJAAAAAAfICQAAAAAHzAkAAAAAB9AJAAK0EACEOCwAArAQAIDEAAK8EACAyAACvBAAg7QIBAAAAAe4CAQAAAATvAgEAAAAE8AIBAAAAAfECAQAAAAHyAgEAAAAB8wIBAAAAAfQCAQCuBAAh9QIBAAAAAfYCAQAAAAH3AgEAAAABC-0CAQAAAAHuAgEAAAAE7wIBAAAABPACAQAAAAHxAgEAAAAB8gIBAAAAAfMCAQAAAAH0AgEArwQAIfUCAQAAAAH2AgEAAAAB9wIBAAAAAQvnAgAAsAQAMOgCAACPBAAQ6QIAALAEADDsAkAAqgQAIfgCAQCpBAAh-QIBAKkEACH6AgEAqQQAIfsCAQCxBAAh_AIBALEEACH9AiAAsgQAIf4CQACqBAAhDgsAALYEACAxAAC3BAAgMgAAtwQAIO0CAQAAAAHuAgEAAAAF7wIBAAAABfACAQAAAAHxAgEAAAAB8gIBAAAAAfMCAQAAAAH0AgEAtQQAIfUCAQAAAAH2AgEAAAAB9wIBAAAAAQULAACsBAAgMQAAtAQAIDIAALQEACDtAiAAAAAB9AIgALMEACEFCwAArAQAIDEAALQEACAyAAC0BAAg7QIgAAAAAfQCIACzBAAhAu0CIAAAAAH0AiAAtAQAIQ4LAAC2BAAgMQAAtwQAIDIAALcEACDtAgEAAAAB7gIBAAAABe8CAQAAAAXwAgEAAAAB8QIBAAAAAfICAQAAAAHzAgEAAAAB9AIBALUEACH1AgEAAAAB9gIBAAAAAfcCAQAAAAEI7QICAAAAAe4CAgAAAAXvAgIAAAAF8AICAAAAAfECAgAAAAHyAgIAAAAB8wICAAAAAfQCAgC2BAAhC-0CAQAAAAHuAgEAAAAF7wIBAAAABfACAQAAAAHxAgEAAAAB8gIBAAAAAfMCAQAAAAH0AgEAtwQAIfUCAQAAAAH2AgEAAAAB9wIBAAAAAQwKAAC9BAAg5wIAALgEADDoAgAA_AMAEOkCAAC4BAAw7AJAALwEACH4AgEAuQQAIfkCAQC5BAAh-gIBALkEACH7AgEAugQAIfwCAQC6BAAh_QIgALsEACH-AkAAvAQAIQvtAgEAAAAB7gIBAAAABO8CAQAAAATwAgEAAAAB8QIBAAAAAfICAQAAAAHzAgEAAAAB9AIBAK8EACH1AgEAAAAB9gIBAAAAAfcCAQAAAAEL7QIBAAAAAe4CAQAAAAXvAgEAAAAF8AIBAAAAAfECAQAAAAHyAgEAAAAB8wIBAAAAAfQCAQC3BAAh9QIBAAAAAfYCAQAAAAH3AgEAAAABAu0CIAAAAAH0AiAAtAQAIQjtAkAAAAAB7gJAAAAABO8CQAAAAATwAkAAAAAB8QJAAAAAAfICQAAAAAHzAkAAAAAB9AJAAK0EACED_wIAADcAIIADAAA3ACCBAwAANwAgDucCAAC-BAAw6AIAAPYDABDpAgAAvgQAMOwCQACqBAAh-AIBAKkEACH-AkAAqgQAIYIDAQCpBAAhhAMAAL8EhAMihQMBALEEACGGAwEAsQQAIYcDEADABAAhiQMAAMEEiQMiigNAAMIEACGLAyAAsgQAIQcLAACsBAAgMQAAygQAIDIAAMoEACDtAgAAAIQDAu4CAAAAhAMI7wIAAACEAwj0AgAAyQSEAyINCwAArAQAIDEAAMgEACAyAADIBAAgowEAAMgEACCkAQAAyAQAIO0CEAAAAAHuAhAAAAAE7wIQAAAABPACEAAAAAHxAhAAAAAB8gIQAAAAAfMCEAAAAAH0AhAAxwQAIQcLAACsBAAgMQAAxgQAIDIAAMYEACDtAgAAAIkDAu4CAAAAiQMI7wIAAACJAwj0AgAAxQSJAyILCwAAtgQAIDEAAMQEACAyAADEBAAg7QJAAAAAAe4CQAAAAAXvAkAAAAAF8AJAAAAAAfECQAAAAAHyAkAAAAAB8wJAAAAAAfQCQADDBAAhCwsAALYEACAxAADEBAAgMgAAxAQAIO0CQAAAAAHuAkAAAAAF7wJAAAAABfACQAAAAAHxAkAAAAAB8gJAAAAAAfMCQAAAAAH0AkAAwwQAIQjtAkAAAAAB7gJAAAAABe8CQAAAAAXwAkAAAAAB8QJAAAAAAfICQAAAAAHzAkAAAAAB9AJAAMQEACEHCwAArAQAIDEAAMYEACAyAADGBAAg7QIAAACJAwLuAgAAAIkDCO8CAAAAiQMI9AIAAMUEiQMiBO0CAAAAiQMC7gIAAACJAwjvAgAAAIkDCPQCAADGBIkDIg0LAACsBAAgMQAAyAQAIDIAAMgEACCjAQAAyAQAIKQBAADIBAAg7QIQAAAAAe4CEAAAAATvAhAAAAAE8AIQAAAAAfECEAAAAAHyAhAAAAAB8wIQAAAAAfQCEADHBAAhCO0CEAAAAAHuAhAAAAAE7wIQAAAABPACEAAAAAHxAhAAAAAB8gIQAAAAAfMCEAAAAAH0AhAAyAQAIQcLAACsBAAgMQAAygQAIDIAAMoEACDtAgAAAIQDAu4CAAAAhAMI7wIAAACEAwj0AgAAyQSEAyIE7QIAAACEAwLuAgAAAIQDCO8CAAAAhAMI9AIAAMoEhAMiD-cCAADLBAAw6AIAAOADABDpAgAAywQAMOwCQACqBAAh-AIBAKkEACH-AkAAqgQAIYIDAQCpBAAhiwMgALIEACGMAwEAqQQAIY0DAQCpBAAhjgMBAKkEACGPAxAAwAQAIZADAgDMBAAhkQMQAMAEACGSA0AAwgQAIQ0LAACsBAAgMQAArAQAIDIAAKwEACCjAQAAzgQAIKQBAACsBAAg7QICAAAAAe4CAgAAAATvAgIAAAAE8AICAAAAAfECAgAAAAHyAgIAAAAB8wICAAAAAfQCAgDNBAAhDQsAAKwEACAxAACsBAAgMgAArAQAIKMBAADOBAAgpAEAAKwEACDtAgIAAAAB7gICAAAABO8CAgAAAATwAgIAAAAB8QICAAAAAfICAgAAAAHzAgIAAAAB9AICAM0EACEI7QIIAAAAAe4CCAAAAATvAggAAAAE8AIIAAAAAfECCAAAAAHyAggAAAAB8wIIAAAAAfQCCADOBAAhFucCAADPBAAw6AIAAMoDABDpAgAAzwQAMOwCQACqBAAh-AIBAKkEACH-AkAAqgQAIYkDAADQBJYDIosDIACyBAAhkgNAAMIEACGTAwEAqQQAIZQDAQCpBAAhlgMQAMAEACGXAxAAwAQAIZgDEADABAAhmQMQAMAEACGaAxAAwAQAIZsDAQCpBAAhnAMBAKkEACGdAwEAqQQAIZ4DAQCpBAAhnwMBALEEACGgAwEAqQQAIQcLAACsBAAgMQAA0gQAIDIAANIEACDtAgAAAJYDAu4CAAAAlgMI7wIAAACWAwj0AgAA0QSWAyIHCwAArAQAIDEAANIEACAyAADSBAAg7QIAAACWAwLuAgAAAJYDCO8CAAAAlgMI9AIAANEElgMiBO0CAAAAlgMC7gIAAACWAwjvAgAAAJYDCPQCAADSBJYDIgvnAgAA0wQAMOgCAAC0AwAQ6QIAANMEADDsAkAAqgQAIfgCAQCpBAAh_gJAAKoEACGLAyAAsgQAIYwDAQCpBAAhkAMCAMwEACGSA0AAwgQAIaEDAQCpBAAhCecCAADUBAAw6AIAAJ4DABDpAgAA1AQAMOwCQACqBAAh-AIBAKkEACH-AkAAqgQAIYsDIACyBAAhkgNAAMIEACGUAwEAqQQAIQsDAADXBAAgGQAA2AQAIOcCAADVBAAw6AIAAA0AEOkCAADVBAAw7AJAALwEACH4AgEAuQQAIf4CQAC8BAAhiwMgALsEACGSA0AA1gQAIZQDAQC5BAAhCO0CQAAAAAHuAkAAAAAF7wJAAAAABfACQAAAAAHxAkAAAAAB8gJAAAAAAfMCQAAAAAH0AkAAxAQAIRYEAAD7BAAgBQAA_AQAIAYAAP0EACAHAAD-BAAgHgAA_wQAIOcCAAD4BAAw6AIAAF4AEOkCAAD4BAAw7AJAALwEACH4AgEAuQQAIfkCAQC5BAAh_gJAALwEACGJAwAA-gTfAyKLAyAAuwQAIZIDQADWBAAh2QMBALkEACHaAyAAuwQAIdsDAQC6BAAh3QMAAPkE3QMi3wMgALsEACHmAwAAXgAg5wMAAF4AIAP_AgAADwAggAMAAA8AIIEDAAAPACAP5wIAANkEADDoAgAAhgMAEOkCAADZBAAw7AJAAKoEACH4AgEAqQQAIfkCAQCpBAAh-gIBAKkEACH7AgEAsQQAIf4CQACqBAAhiwMgALIEACGSA0AAwgQAIaIDAQCxBAAhowMBALEEACGkAwEAsQQAIaUDAQCxBAAhEAoAANsEACDnAgAA2gQAMOgCAAAeABDpAgAA2gQAMOwCQAC8BAAh-AIBALkEACH5AgEAuQQAIfoCAQC5BAAh-wIBALoEACH-AkAAvAQAIYsDIAC7BAAhkgNAANYEACGiAwEAugQAIaMDAQC6BAAhpAMBALoEACGlAwEAugQAIQP_AgAAGAAggAMAABgAIIEDAAAYACAQ5wIAANwEADDoAgAA7gIAEOkCAADcBAAw6gIBAKkEACHsAkAAqgQAIfgCAQCpBAAh_gJAAKoEACGLAyAAsgQAIZIDQADCBAAhpgMBALEEACGnAwEAqQQAIagDAQCpBAAhqQMBAKkEACGqAwEAqQQAIasDAgDMBAAhrAMBALEEACEF5wIAAN0EADDoAgAA1gIAEOkCAADdBAAwjAMBAKkEACGmAwEAqQQAIQbnAgAA3gQAMOgCAADAAgAQ6QIAAN4EADD4AgEAqQQAIa0DAQCpBAAhrgMBAKkEACEG5wIAAN8EADDoAgAAqgIAEOkCAADfBAAw6gIBAKkEACH4AgEAqQQAIfkCAQCpBAAhD-cCAADgBAAw6AIAAJQCABDpAgAA4AQAMOoCAQCpBAAh7AJAAKoEACH4AgEAqQQAIf4CQACqBAAhiwMgALIEACGOAwEAqQQAIZIDQADCBAAhqwMCAMwEACGvAxAAwAQAIbADEADhBAAhsQMCAMwEACGyAwAA4gQAIA0LAAC2BAAgMQAA5QQAIDIAAOUEACCjAQAA5QQAIKQBAADlBAAg7QIQAAAAAe4CEAAAAAXvAhAAAAAF8AIQAAAAAfECEAAAAAHyAhAAAAAB8wIQAAAAAfQCEADkBAAhDwsAAKwEACAxAADjBAAgMgAA4wQAIO0CgAAAAAHwAoAAAAAB8QKAAAAAAfICgAAAAAHzAoAAAAAB9AKAAAAAAbMDAQAAAAG0AwEAAAABtQMBAAAAAbYDgAAAAAG3A4AAAAABuAOAAAAAAQztAoAAAAAB8AKAAAAAAfECgAAAAAHyAoAAAAAB8wKAAAAAAfQCgAAAAAGzAwEAAAABtAMBAAAAAbUDAQAAAAG2A4AAAAABtwOAAAAAAbgDgAAAAAENCwAAtgQAIDEAAOUEACAyAADlBAAgowEAAOUEACCkAQAA5QQAIO0CEAAAAAHuAhAAAAAF7wIQAAAABfACEAAAAAHxAhAAAAAB8gIQAAAAAfMCEAAAAAH0AhAA5AQAIQjtAhAAAAAB7gIQAAAABe8CEAAAAAXwAhAAAAAB8QIQAAAAAfICEAAAAAHzAhAAAAAB9AIQAOUEACER5wIAAOYEADDoAgAA_gEAEOkCAADmBAAw7AJAAKoEACH4AgEAqQQAIfkCAQCpBAAh-gIBAKkEACH7AgEAsQQAIf4CQACqBAAhiQMAAOcEvAMiiwMgALIEACGSA0AAwgQAIbkDAQCpBAAhugMBALEEACG8AwEAsQQAIb0DIACyBAAhvgMgALIEACEHCwAArAQAIDEAAOkEACAyAADpBAAg7QIAAAC8AwLuAgAAALwDCO8CAAAAvAMI9AIAAOgEvAMiBwsAAKwEACAxAADpBAAgMgAA6QQAIO0CAAAAvAMC7gIAAAC8AwjvAgAAALwDCPQCAADoBLwDIgTtAgAAALwDAu4CAAAAvAMI7wIAAAC8Awj0AgAA6QS8AyIP5wIAAOoEADDoAgAA5gEAEOkCAADqBAAw7AJAAKoEACH4AgEAqQQAIfkCAQCpBAAh-gIBAKkEACH8AgEAsQQAIf4CQACqBAAhiwMgALIEACGSA0AAwgQAIb8DAQCxBAAhwAMBALEEACHBAwEAsQQAIcIDAQCxBAAhEOcCAADrBAAw6AIAAM4BABDpAgAA6wQAMOwCQACqBAAh-AIBAKkEACH-AkAAqgQAIZIDQADCBAAhlAMBAKkEACHDAwEAqQQAIcQDAQCpBAAhxQMBAKkEACHGAwEAsQQAIccDAQCpBAAhyAMBAKkEACHJAwEAqQQAIcoDAQCpBAAhEQMAANcEACDnAgAA7AQAMOgCAAALABDpAgAA7AQAMOwCQAC8BAAh-AIBALkEACH-AkAAvAQAIZIDQADWBAAhlAMBALkEACHDAwEAuQQAIcQDAQC5BAAhxQMBALkEACHGAwEAugQAIccDAQC5BAAhyAMBALkEACHJAwEAuQQAIcoDAQC5BAAhCecCAADtBAAw6AIAALYBABDpAgAA7QQAMOwCQACqBAAh-AIBAKkEACH-AkAAqgQAIa4DAQCpBAAhywMBAKkEACHMA0AAqgQAIQnnAgAA7gQAMOgCAACjAQAQ6QIAAO4EADDsAkAAvAQAIfgCAQC5BAAh_gJAALwEACGuAwEAuQQAIcsDAQC5BAAhzANAALwEACEQ5wIAAO8EADDoAgAAnQEAEOkCAADvBAAw7AJAAKoEACH4AgEAqQQAIf4CQACqBAAhlAMBAKkEACHNAwEAqQQAIc4DAQCpBAAhzwMBALEEACHQAwEAsQQAIdEDAQCxBAAh0gNAAMIEACHTA0AAwgQAIdQDAQCxBAAh1QMBALEEACEL5wIAAPAEADDoAgAAhwEAEOkCAADwBAAw7AJAAKoEACH4AgEAqQQAIf4CQACqBAAhlAMBAKkEACHMA0AAqgQAIdYDAQCpBAAh1wMBALEEACHYAwEAsQQAIQ_nAgAA8QQAMOgCAABxABDpAgAA8QQAMOwCQACqBAAh-AIBAKkEACH5AgEAqQQAIf4CQACqBAAhiQMAAPME3wMiiwMgALIEACGSA0AAwgQAIdkDAQCpBAAh2gMgALIEACHbAwEAsQQAId0DAADyBN0DIt8DIACyBAAhBwsAAKwEACAxAAD3BAAgMgAA9wQAIO0CAAAA3QMC7gIAAADdAwjvAgAAAN0DCPQCAAD2BN0DIgcLAACsBAAgMQAA9QQAIDIAAPUEACDtAgAAAN8DAu4CAAAA3wMI7wIAAADfAwj0AgAA9ATfAyIHCwAArAQAIDEAAPUEACAyAAD1BAAg7QIAAADfAwLuAgAAAN8DCO8CAAAA3wMI9AIAAPQE3wMiBO0CAAAA3wMC7gIAAADfAwjvAgAAAN8DCPQCAAD1BN8DIgcLAACsBAAgMQAA9wQAIDIAAPcEACDtAgAAAN0DAu4CAAAA3QMI7wIAAADdAwj0AgAA9gTdAyIE7QIAAADdAwLuAgAAAN0DCO8CAAAA3QMI9AIAAPcE3QMiFAQAAPsEACAFAAD8BAAgBgAA_QQAIAcAAP4EACAeAAD_BAAg5wIAAPgEADDoAgAAXgAQ6QIAAPgEADDsAkAAvAQAIfgCAQC5BAAh-QIBALkEACH-AkAAvAQAIYkDAAD6BN8DIosDIAC7BAAhkgNAANYEACHZAwEAuQQAIdoDIAC7BAAh2wMBALoEACHdAwAA-QTdAyLfAyAAuwQAIQTtAgAAAN0DAu4CAAAA3QMI7wIAAADdAwj0AgAA9wTdAyIE7QIAAADfAwLuAgAAAN8DCO8CAAAA3wMI9AIAAPUE3wMiA_8CAAADACCAAwAAAwAggQMAAAMAIAP_AgAABwAggAMAAAcAIIEDAAAHACATAwAA1wQAIOcCAADsBAAw6AIAAAsAEOkCAADsBAAw7AJAALwEACH4AgEAuQQAIf4CQAC8BAAhkgNAANYEACGUAwEAuQQAIcMDAQC5BAAhxAMBALkEACHFAwEAuQQAIcYDAQC6BAAhxwMBALkEACHIAwEAuQQAIckDAQC5BAAhygMBALkEACHmAwAACwAg5wMAAAsAIA0DAADXBAAgGQAA2AQAIOcCAADVBAAw6AIAAA0AEOkCAADVBAAw7AJAALwEACH4AgEAuQQAIf4CQAC8BAAhiwMgALsEACGSA0AA1gQAIZQDAQC5BAAh5gMAAA0AIOcDAAANACAD_wIAAFYAIIADAABWACCBAwAAVgAgGQMAANcEACAZAACDBQAgGwAAhAUAIOcCAACABQAw6AIAAFYAEOkCAACABQAw7AJAALwEACH4AgEAuQQAIf4CQAC8BAAhiQMAAIEFlgMiiwMgALsEACGSA0AA1gQAIZMDAQC5BAAhlAMBALkEACGWAxAAggUAIZcDEACCBQAhmAMQAIIFACGZAxAAggUAIZoDEACCBQAhmwMBALkEACGcAwEAuQQAIZ0DAQC5BAAhngMBALkEACGfAwEAugQAIaADAQC5BAAhBO0CAAAAlgMC7gIAAACWAwjvAgAAAJYDCPQCAADSBJYDIgjtAhAAAAAB7gIQAAAABO8CEAAAAATwAhAAAAAB8QIQAAAAAfICEAAAAAHzAhAAAAAB9AIQAMgEACED_wIAAEYAIIADAABGACCBAwAARgAgA_8CAABLACCAAwAASwAggQMAAEsAIA8aAACIBQAg5wIAAIUFADDoAgAASwAQ6QIAAIUFADDsAkAAvAQAIfgCAQC5BAAh_gJAALwEACGCAwEAuQQAIYQDAACGBYQDIoUDAQC6BAAhhgMBALoEACGHAxAAggUAIYkDAACHBYkDIooDQADWBAAhiwMgALsEACEE7QIAAACEAwLuAgAAAIQDCO8CAAAAhAMI9AIAAMoEhAMiBO0CAAAAiQMC7gIAAACJAwjvAgAAAIkDCPQCAADGBIkDIhsDAADXBAAgGQAAgwUAIBsAAIQFACDnAgAAgAUAMOgCAABWABDpAgAAgAUAMOwCQAC8BAAh-AIBALkEACH-AkAAvAQAIYkDAACBBZYDIosDIAC7BAAhkgNAANYEACGTAwEAuQQAIZQDAQC5BAAhlgMQAIIFACGXAxAAggUAIZgDEACCBQAhmQMQAIIFACGaAxAAggUAIZsDAQC5BAAhnAMBALkEACGdAwEAuQQAIZ4DAQC5BAAhnwMBALoEACGgAwEAuQQAIeYDAABWACDnAwAAVgAgERIAAIsFACAaAACIBQAg5wIAAIkFADDoAgAARgAQ6QIAAIkFADDsAkAAvAQAIfgCAQC5BAAh_gJAALwEACGCAwEAuQQAIYsDIAC7BAAhjAMBALkEACGNAwEAuQQAIY4DAQC5BAAhjwMQAIIFACGQAwIAigUAIZEDEACCBQAhkgNAANYEACEI7QICAAAAAe4CAgAAAATvAgIAAAAE8AICAAAAAfECAgAAAAHyAgIAAAAB8wICAAAAAfQCAgCsBAAhFQ8AAI4FACAYAADYBAAgHAAAgwUAIB0AAJkFACDnAgAAngUAMOgCAAAiABDpAgAAngUAMOoCAQC5BAAh7AJAALwEACH4AgEAuQQAIf4CQAC8BAAhiwMgALsEACGOAwEAuQQAIZIDQADWBAAhqwMCAIoFACGvAxAAggUAIbADEACfBQAhsQMCAIoFACGyAwAAoAUAIOYDAAAiACDnAwAAIgAgAuoCAQAAAAH5AgEAAAABCA8AAI4FACAQAACPBQAg5wIAAI0FADDoAgAAPQAQ6QIAAI0FADDqAgEAuQQAIfgCAQC5BAAh-QIBALkEACEZDAAAowUAIA0AAKQFACAOAAClBQAgFAAAmgUAIBYAAL0EACAXAACmBQAg5wIAAKEFADDoAgAAGAAQ6QIAAKEFADDsAkAAvAQAIfgCAQC5BAAh-QIBALkEACH6AgEAuQQAIfsCAQC6BAAh_gJAALwEACGJAwAAogW8AyKLAyAAuwQAIZIDQADWBAAhuQMBALkEACG6AwEAugQAIbwDAQC6BAAhvQMgALsEACG-AyAAuwQAIeYDAAAYACDnAwAAGAAgA_8CAAAqACCAAwAAKgAggQMAACoAIALqAgEAAAAB6wIBAAAAAQgPAACOBQAgFQAAkgUAIOcCAACRBQAw6AIAADcAEOkCAACRBQAw6gIBALkEACHrAgEAuQQAIewCQAC8BAAhDgoAAL0EACDnAgAAuAQAMOgCAAD8AwAQ6QIAALgEADDsAkAAvAQAIfgCAQC5BAAh-QIBALkEACH6AgEAuQQAIfsCAQC6BAAh_AIBALoEACH9AiAAuwQAIf4CQAC8BAAh5gMAAPwDACDnAwAA_AMAIAKMAwEAAAABpgMBAAAAAQcSAACLBQAgEwAAlQUAIOcCAACUBQAw6AIAADAAEOkCAACUBQAwjAMBALkEACGmAwEAuQQAIQsOAACZBQAgEQAAmAUAIBQAAJoFACDnAgAAlwUAMOgCAAAqABDpAgAAlwUAMPgCAQC5BAAhrQMBALkEACGuAwEAuQQAIeYDAAAqACDnAwAAKgAgAq0DAQAAAAGuAwEAAAABCQ4AAJkFACARAACYBQAgFAAAmgUAIOcCAACXBQAw6AIAACoAEOkCAACXBQAw-AIBALkEACGtAwEAuQQAIa4DAQC5BAAhCg8AAI4FACAQAACPBQAg5wIAAI0FADDoAgAAPQAQ6QIAAI0FADDqAgEAuQQAIfgCAQC5BAAh-QIBALkEACHmAwAAPQAg5wMAAD0AIAP_AgAAMAAggAMAADAAIIEDAAAwACAD_wIAACYAIIADAAAmACCBAwAAJgAgEg8AAI4FACATAACcBQAg5wIAAJsFADDoAgAAJgAQ6QIAAJsFADDqAgEAuQQAIewCQAC8BAAh-AIBALkEACH-AkAAvAQAIYsDIAC7BAAhkgNAANYEACGmAwEAugQAIacDAQC5BAAhqAMBALkEACGpAwEAuQQAIaoDAQC5BAAhqwMCAIoFACGsAwEAugQAIQsOAACZBQAgEQAAmAUAIBQAAJoFACDnAgAAlwUAMOgCAAAqABDpAgAAlwUAMPgCAQC5BAAhrQMBALkEACGuAwEAuQQAIeYDAAAqACDnAwAAKgAgAuoCAQAAAAGOAwEAAAABEw8AAI4FACAYAADYBAAgHAAAgwUAIB0AAJkFACDnAgAAngUAMOgCAAAiABDpAgAAngUAMOoCAQC5BAAh7AJAALwEACH4AgEAuQQAIf4CQAC8BAAhiwMgALsEACGOAwEAuQQAIZIDQADWBAAhqwMCAIoFACGvAxAAggUAIbADEACfBQAhsQMCAIoFACGyAwAAoAUAIAjtAhAAAAAB7gIQAAAABe8CEAAAAAXwAhAAAAAB8QIQAAAAAfICEAAAAAHzAhAAAAAB9AIQAOUEACEM7QKAAAAAAfACgAAAAAHxAoAAAAAB8gKAAAAAAfMCgAAAAAH0AoAAAAABswMBAAAAAbQDAQAAAAG1AwEAAAABtgOAAAAAAbcDgAAAAAG4A4AAAAABFwwAAKMFACANAACkBQAgDgAApQUAIBQAAJoFACAWAAC9BAAgFwAApgUAIOcCAAChBQAw6AIAABgAEOkCAAChBQAw7AJAALwEACH4AgEAuQQAIfkCAQC5BAAh-gIBALkEACH7AgEAugQAIf4CQAC8BAAhiQMAAKIFvAMiiwMgALsEACGSA0AA1gQAIbkDAQC5BAAhugMBALoEACG8AwEAugQAIb0DIAC7BAAhvgMgALsEACEE7QIAAAC8AwLuAgAAALwDCO8CAAAAvAMI9AIAAOkEvAMiFAgAAKgFACAJAACpBQAgCgAA2wQAIOcCAACnBQAw6AIAABMAEOkCAACnBQAw7AJAALwEACH4AgEAuQQAIfkCAQC5BAAh-gIBALkEACH8AgEAugQAIf4CQAC8BAAhiwMgALsEACGSA0AA1gQAIb8DAQC6BAAhwAMBALoEACHBAwEAugQAIcIDAQC6BAAh5gMAABMAIOcDAAATACASCgAA2wQAIOcCAADaBAAw6AIAAB4AEOkCAADaBAAw7AJAALwEACH4AgEAuQQAIfkCAQC5BAAh-gIBALkEACH7AgEAugQAIf4CQAC8BAAhiwMgALsEACGSA0AA1gQAIaIDAQC6BAAhowMBALoEACGkAwEAugQAIaUDAQC6BAAh5gMAAB4AIOcDAAAeACAD_wIAACIAIIADAAAiACCBAwAAIgAgA_8CAAA9ACCAAwAAPQAggQMAAD0AIBIIAACoBQAgCQAAqQUAIAoAANsEACDnAgAApwUAMOgCAAATABDpAgAApwUAMOwCQAC8BAAh-AIBALkEACH5AgEAuQQAIfoCAQC5BAAh_AIBALoEACH-AkAAvAQAIYsDIAC7BAAhkgNAANYEACG_AwEAugQAIcADAQC6BAAhwQMBALoEACHCAwEAugQAIRQIAACoBQAgCQAAqQUAIAoAANsEACDnAgAApwUAMOgCAAATABDpAgAApwUAMOwCQAC8BAAh-AIBALkEACH5AgEAuQQAIfoCAQC5BAAh_AIBALoEACH-AkAAvAQAIYsDIAC7BAAhkgNAANYEACG_AwEAugQAIcADAQC6BAAhwQMBALoEACHCAwEAugQAIeYDAAATACDnAwAAEwAgA_8CAAATACCAAwAAEwAggQMAABMAIAKMAwEAAAABoQMBAAAAAQ0HAACsBQAgEgAAiwUAIOcCAACrBQAw6AIAAA8AEOkCAACrBQAw7AJAALwEACH4AgEAuQQAIf4CQAC8BAAhiwMgALsEACGMAwEAuQQAIZADAgCKBQAhkgNAANYEACGhAwEAuQQAIQ0DAADXBAAgGQAA2AQAIOcCAADVBAAw6AIAAA0AEOkCAADVBAAw7AJAALwEACH4AgEAuQQAIf4CQAC8BAAhiwMgALsEACGSA0AA1gQAIZQDAQC5BAAh5gMAAA0AIOcDAAANACARAwAA1wQAIOcCAACtBQAw6AIAAAcAEOkCAACtBQAw7AJAALwEACH4AgEAuQQAIf4CQAC8BAAhlAMBALkEACHNAwEAuQQAIc4DAQC5BAAhzwMBALoEACHQAwEAugQAIdEDAQC6BAAh0gNAANYEACHTA0AA1gQAIdQDAQC6BAAh1QMBALoEACEMAwAA1wQAIOcCAACuBQAw6AIAAAMAEOkCAACuBQAw7AJAALwEACH4AgEAuQQAIf4CQAC8BAAhlAMBALkEACHMA0AAvAQAIdYDAQC5BAAh1wMBALoEACHYAwEAugQAIQAAAAHrA0AAAAABAesDAQAAAAEFKwAA2QkAICwAAN8JACDoAwAA2gkAIOkDAADeCQAg7gMAABoAIAUrAADXCQAgLAAA3AkAIOgDAADYCQAg6QMAANsJACDuAwAA-QMAIAMrAADZCQAg6AMAANoJACDuAwAAGgAgAysAANcJACDoAwAA2AkAIO4DAAD5AwAgAAAAAAHrAwEAAAABAesDIAAAAAELKwAAvwUAMCwAAMQFADDoAwAAwAUAMOkDAADBBQAw6gMAAMIFACDrAwAAwwUAMOwDAADDBQAw7QMAAMMFADDuAwAAwwUAMO8DAADFBQAw8AMAAMYFADADDwAAtgUAIOoCAQAAAAHsAkAAAAABAgAAADkAICsAAMoFACADAAAAOQAgKwAAygUAICwAAMkFACABJAAA1gkAMAkPAACOBQAgFQAAkgUAIOcCAACRBQAw6AIAADcAEOkCAACRBQAw6gIBALkEACHrAgEAuQQAIewCQAC8BAAh4QMAAJAFACACAAAAOQAgJAAAyQUAIAIAAADHBQAgJAAAyAUAIAbnAgAAxgUAMOgCAADHBQAQ6QIAAMYFADDqAgEAuQQAIesCAQC5BAAh7AJAALwEACEG5wIAAMYFADDoAgAAxwUAEOkCAADGBQAw6gIBALkEACHrAgEAuQQAIewCQAC8BAAhAuoCAQCzBQAh7AJAALIFACEDDwAAtAUAIOoCAQCzBQAh7AJAALIFACEDDwAAtgUAIOoCAQAAAAHsAkAAAAABBCsAAL8FADDoAwAAwAUAMOoDAADCBQAg7gMAAMMFADAAAAAAAAAB6wMAAACEAwIF6wMQAAAAAfEDEAAAAAHyAxAAAAAB8wMQAAAAAfQDEAAAAAEB6wMAAACJAwIB6wNAAAAAAQUrAADRCQAgLAAA1AkAIOgDAADSCQAg6QMAANMJACDuAwAAWAAgAysAANEJACDoAwAA0gkAIO4DAABYACAAAAAAAAXrAwIAAAAB8QMCAAAAAfIDAgAAAAHzAwIAAAAB9AMCAAAAAQUrAADJCQAgLAAAzwkAIOgDAADKCQAg6QMAAM4JACDuAwAAWAAgBSsAAMcJACAsAADMCQAg6AMAAMgJACDpAwAAywkAIO4DAAAkACADKwAAyQkAIOgDAADKCQAg7gMAAFgAIAMrAADHCQAg6AMAAMgJACDuAwAAJAAgAAAAAAAB6wMAAACWAwIFKwAAwAkAICwAAMUJACDoAwAAwQkAIOkDAADECQAg7gMAAAEAIAsrAAD3BQAwLAAA_AUAMOgDAAD4BQAw6QMAAPkFADDqAwAA-gUAIOsDAAD7BQAw7AMAAPsFADDtAwAA-wUAMO4DAAD7BQAw7wMAAP0FADDwAwAA_gUAMAsrAADrBQAwLAAA8AUAMOgDAADsBQAw6QMAAO0FADDqAwAA7gUAIOsDAADvBQAw7AMAAO8FADDtAwAA7wUAMO4DAADvBQAw7wMAAPEFADDwAwAA8gUAMArsAkAAAAAB-AIBAAAAAf4CQAAAAAGEAwAAAIQDAoUDAQAAAAGGAwEAAAABhwMQAAAAAYkDAAAAiQMCigNAAAAAAYsDIAAAAAECAAAATQAgKwAA9gUAIAMAAABNACArAAD2BQAgLAAA9QUAIAEkAADDCQAwDxoAAIgFACDnAgAAhQUAMOgCAABLABDpAgAAhQUAMOwCQAC8BAAh-AIBAAAAAf4CQAC8BAAhggMBALkEACGEAwAAhgWEAyKFAwEAugQAIYYDAQAAAAGHAxAAggUAIYkDAACHBYkDIooDQADWBAAhiwMgALsEACECAAAATQAgJAAA9QUAIAIAAADzBQAgJAAA9AUAIA7nAgAA8gUAMOgCAADzBQAQ6QIAAPIFADDsAkAAvAQAIfgCAQC5BAAh_gJAALwEACGCAwEAuQQAIYQDAACGBYQDIoUDAQC6BAAhhgMBALoEACGHAxAAggUAIYkDAACHBYkDIooDQADWBAAhiwMgALsEACEO5wIAAPIFADDoAgAA8wUAEOkCAADyBQAw7AJAALwEACH4AgEAuQQAIf4CQAC8BAAhggMBALkEACGEAwAAhgWEAyKFAwEAugQAIYYDAQC6BAAhhwMQAIIFACGJAwAAhwWJAyKKA0AA1gQAIYsDIAC7BAAhCuwCQACyBQAh-AIBALMFACH-AkAAsgUAIYQDAADSBYQDIoUDAQC8BQAhhgMBALwFACGHAxAA0wUAIYkDAADUBYkDIooDQADVBQAhiwMgAL0FACEK7AJAALIFACH4AgEAswUAIf4CQACyBQAhhAMAANIFhAMihQMBALwFACGGAwEAvAUAIYcDEADTBQAhiQMAANQFiQMiigNAANUFACGLAyAAvQUAIQrsAkAAAAAB-AIBAAAAAf4CQAAAAAGEAwAAAIQDAoUDAQAAAAGGAwEAAAABhwMQAAAAAYkDAAAAiQMCigNAAAAAAYsDIAAAAAEMEgAA4QUAIOwCQAAAAAH4AgEAAAAB_gJAAAAAAYsDIAAAAAGMAwEAAAABjQMBAAAAAY4DAQAAAAGPAxAAAAABkAMCAAAAAZEDEAAAAAGSA0AAAAABAgAAAEgAICsAAIIGACADAAAASAAgKwAAggYAICwAAIEGACABJAAAwgkAMBESAACLBQAgGgAAiAUAIOcCAACJBQAw6AIAAEYAEOkCAACJBQAw7AJAALwEACH4AgEAAAAB_gJAALwEACGCAwEAuQQAIYsDIAC7BAAhjAMBALkEACGNAwEAuQQAIY4DAQC5BAAhjwMQAIIFACGQAwIAigUAIZEDEACCBQAhkgNAANYEACECAAAASAAgJAAAgQYAIAIAAAD_BQAgJAAAgAYAIA_nAgAA_gUAMOgCAAD_BQAQ6QIAAP4FADDsAkAAvAQAIfgCAQC5BAAh_gJAALwEACGCAwEAuQQAIYsDIAC7BAAhjAMBALkEACGNAwEAuQQAIY4DAQC5BAAhjwMQAIIFACGQAwIAigUAIZEDEACCBQAhkgNAANYEACEP5wIAAP4FADDoAgAA_wUAEOkCAAD-BQAw7AJAALwEACH4AgEAuQQAIf4CQAC8BAAhggMBALkEACGLAyAAuwQAIYwDAQC5BAAhjQMBALkEACGOAwEAuQQAIY8DEACCBQAhkAMCAIoFACGRAxAAggUAIZIDQADWBAAhC-wCQACyBQAh-AIBALMFACH-AkAAsgUAIYsDIAC9BQAhjAMBALMFACGNAwEAswUAIY4DAQCzBQAhjwMQANMFACGQAwIA3QUAIZEDEADTBQAhkgNAANUFACEMEgAA3wUAIOwCQACyBQAh-AIBALMFACH-AkAAsgUAIYsDIAC9BQAhjAMBALMFACGNAwEAswUAIY4DAQCzBQAhjwMQANMFACGQAwIA3QUAIZEDEADTBQAhkgNAANUFACEMEgAA4QUAIOwCQAAAAAH4AgEAAAAB_gJAAAAAAYsDIAAAAAGMAwEAAAABjQMBAAAAAY4DAQAAAAGPAxAAAAABkAMCAAAAAZEDEAAAAAGSA0AAAAABAysAAMAJACDoAwAAwQkAIO4DAAABACAEKwAA9wUAMOgDAAD4BQAw6gMAAPoFACDuAwAA-wUAMAQrAADrBQAw6AMAAOwFADDqAwAA7gUAIO4DAADvBQAwAAAAAAAFKwAAuAkAICwAAL4JACDoAwAAuQkAIOkDAAC9CQAg7gMAAIkDACAFKwAAtgkAICwAALsJACDoAwAAtwkAIOkDAAC6CQAg7gMAACQAIAMrAAC4CQAg6AMAALkJACDuAwAAiQMAIAMrAAC2CQAg6AMAALcJACDuAwAAJAAgAAAABSsAALAJACAsAAC0CQAg6AMAALEJACDpAwAAswkAIO4DAAABACALKwAAlAYAMCwAAJkGADDoAwAAlQYAMOkDAACWBgAw6gMAAJcGACDrAwAAmAYAMOwDAACYBgAw7QMAAJgGADDuAwAAmAYAMO8DAACaBgAw8AMAAJsGADAIEgAAjgYAIOwCQAAAAAH4AgEAAAAB_gJAAAAAAYsDIAAAAAGMAwEAAAABkAMCAAAAAZIDQAAAAAECAAAAEQAgKwAAnwYAIAMAAAARACArAACfBgAgLAAAngYAIAEkAACyCQAwDgcAAKwFACASAACLBQAg5wIAAKsFADDoAgAADwAQ6QIAAKsFADDsAkAAvAQAIfgCAQAAAAH-AkAAvAQAIYsDIAC7BAAhjAMBALkEACGQAwIAigUAIZIDQADWBAAhoQMBALkEACHlAwAAqgUAIAIAAAARACAkAACeBgAgAgAAAJwGACAkAACdBgAgC-cCAACbBgAw6AIAAJwGABDpAgAAmwYAMOwCQAC8BAAh-AIBALkEACH-AkAAvAQAIYsDIAC7BAAhjAMBALkEACGQAwIAigUAIZIDQADWBAAhoQMBALkEACEL5wIAAJsGADDoAgAAnAYAEOkCAACbBgAw7AJAALwEACH4AgEAuQQAIf4CQAC8BAAhiwMgALsEACGMAwEAuQQAIZADAgCKBQAhkgNAANYEACGhAwEAuQQAIQfsAkAAsgUAIfgCAQCzBQAh_gJAALIFACGLAyAAvQUAIYwDAQCzBQAhkAMCAN0FACGSA0AA1QUAIQgSAACMBgAg7AJAALIFACH4AgEAswUAIf4CQACyBQAhiwMgAL0FACGMAwEAswUAIZADAgDdBQAhkgNAANUFACEIEgAAjgYAIOwCQAAAAAH4AgEAAAAB_gJAAAAAAYsDIAAAAAGMAwEAAAABkAMCAAAAAZIDQAAAAAEDKwAAsAkAIOgDAACxCQAg7gMAAAEAIAQrAACUBgAw6AMAAJUGADDqAwAAlwYAIO4DAACYBgAwBwQAAMoIACAFAADLCAAgBgAAzAgAIAcAAM0IACAeAADOCAAgkgMAALgFACDbAwAAuAUAIAAAAAALKwAAqAYAMCwAAK0GADDoAwAAqQYAMOkDAACqBgAw6gMAAKsGACDrAwAArAYAMOwDAACsBgAw7QMAAKwGADDuAwAArAYAMO8DAACuBgAw8AMAAK8GADASDAAAuAcAIA4AALkHACAUAAC6BwAgFgAAuwcAIBcAALwHACDsAkAAAAAB-AIBAAAAAfkCAQAAAAH6AgEAAAAB-wIBAAAAAf4CQAAAAAGJAwAAALwDAosDIAAAAAGSA0AAAAABuQMBAAAAAbwDAQAAAAG9AyAAAAABvgMgAAAAAQIAAAAaACArAAC3BwAgAwAAABoAICsAALcHACAsAACzBgAgASQAAK8JADAXDAAAowUAIA0AAKQFACAOAAClBQAgFAAAmgUAIBYAAL0EACAXAACmBQAg5wIAAKEFADDoAgAAGAAQ6QIAAKEFADDsAkAAvAQAIfgCAQAAAAH5AgEAuQQAIfoCAQAAAAH7AgEAugQAIf4CQAC8BAAhiQMAAKIFvAMiiwMgALsEACGSA0AA1gQAIbkDAQC5BAAhugMBALoEACG8AwEAugQAIb0DIAC7BAAhvgMgALsEACECAAAAGgAgJAAAswYAIAIAAACwBgAgJAAAsQYAIBHnAgAArwYAMOgCAACwBgAQ6QIAAK8GADDsAkAAvAQAIfgCAQC5BAAh-QIBALkEACH6AgEAuQQAIfsCAQC6BAAh_gJAALwEACGJAwAAogW8AyKLAyAAuwQAIZIDQADWBAAhuQMBALkEACG6AwEAugQAIbwDAQC6BAAhvQMgALsEACG-AyAAuwQAIRHnAgAArwYAMOgCAACwBgAQ6QIAAK8GADDsAkAAvAQAIfgCAQC5BAAh-QIBALkEACH6AgEAuQQAIfsCAQC6BAAh_gJAALwEACGJAwAAogW8AyKLAyAAuwQAIZIDQADWBAAhuQMBALkEACG6AwEAugQAIbwDAQC6BAAhvQMgALsEACG-AyAAuwQAIQ3sAkAAsgUAIfgCAQCzBQAh-QIBALMFACH6AgEAswUAIfsCAQC8BQAh_gJAALIFACGJAwAAsga8AyKLAyAAvQUAIZIDQADVBQAhuQMBALMFACG8AwEAvAUAIb0DIAC9BQAhvgMgAL0FACEB6wMAAAC8AwISDAAAtAYAIA4AALUGACAUAAC2BgAgFgAAtwYAIBcAALgGACDsAkAAsgUAIfgCAQCzBQAh-QIBALMFACH6AgEAswUAIfsCAQC8BQAh_gJAALIFACGJAwAAsga8AyKLAyAAvQUAIZIDQADVBQAhuQMBALMFACG8AwEAvAUAIb0DIAC9BQAhvgMgAL0FACEFKwAAjAkAICwAAK0JACDoAwAAjQkAIOkDAACsCQAg7gMAABYAIAsrAACHBwAwLAAAjAcAMOgDAACIBwAw6QMAAIkHADDqAwAAigcAIOsDAACLBwAw7AMAAIsHADDtAwAAiwcAMO4DAACLBwAw7wMAAI0HADDwAwAAjgcAMAsrAAD8BgAwLAAAgAcAMOgDAAD9BgAw6QMAAP4GADDqAwAA_wYAIOsDAADWBgAw7AMAANYGADDtAwAA1gYAMO4DAADWBgAw7wMAAIEHADDwAwAA2QYAMAsrAADzBgAwLAAA9wYAMOgDAAD0BgAw6QMAAPUGADDqAwAA9gYAIOsDAADDBQAw7AMAAMMFADDtAwAAwwUAMO4DAADDBQAw7wMAAPgGADDwAwAAxgUAMAsrAAC5BgAwLAAAvgYAMOgDAAC6BgAw6QMAALsGADDqAwAAvAYAIOsDAAC9BgAw7AMAAL0GADDtAwAAvQYAMO4DAAC9BgAw7wMAAL8GADDwAwAAwAYAMAMQAADyBgAg-AIBAAAAAfkCAQAAAAECAAAAPwAgKwAA8QYAIAMAAAA_ACArAADxBgAgLAAAwwYAIAEkAACrCQAwCQ8AAI4FACAQAACPBQAg5wIAAI0FADDoAgAAPQAQ6QIAAI0FADDqAgEAuQQAIfgCAQAAAAH5AgEAuQQAIeADAACMBQAgAgAAAD8AICQAAMMGACACAAAAwQYAICQAAMIGACAG5wIAAMAGADDoAgAAwQYAEOkCAADABgAw6gIBALkEACH4AgEAuQQAIfkCAQC5BAAhBucCAADABgAw6AIAAMEGABDpAgAAwAYAMOoCAQC5BAAh-AIBALkEACH5AgEAuQQAIQL4AgEAswUAIfkCAQCzBQAhAxAAAMQGACD4AgEAswUAIfkCAQCzBQAhCysAAMUGADAsAADKBgAw6AMAAMYGADDpAwAAxwYAMOoDAADIBgAg6wMAAMkGADDsAwAAyQYAMO0DAADJBgAw7gMAAMkGADDvAwAAywYAMPADAADMBgAwBA4AAO8GACAUAADwBgAg-AIBAAAAAa4DAQAAAAECAAAALQAgKwAA7gYAIAMAAAAtACArAADuBgAgLAAAzwYAIAEkAACqCQAwCg4AAJkFACARAACYBQAgFAAAmgUAIOcCAACXBQAw6AIAACoAEOkCAACXBQAw-AIBAAAAAa0DAQC5BAAhrgMBALkEACHjAwAAlgUAIAIAAAAtACAkAADPBgAgAgAAAM0GACAkAADOBgAgBucCAADMBgAw6AIAAM0GABDpAgAAzAYAMPgCAQC5BAAhrQMBALkEACGuAwEAuQQAIQbnAgAAzAYAMOgCAADNBgAQ6QIAAMwGADD4AgEAuQQAIa0DAQC5BAAhrgMBALkEACEC-AIBALMFACGuAwEAswUAIQQOAADQBgAgFAAA0QYAIPgCAQCzBQAhrgMBALMFACELKwAA4AYAMCwAAOUGADDoAwAA4QYAMOkDAADiBgAw6gMAAOMGACDrAwAA5AYAMOwDAADkBgAw7QMAAOQGADDuAwAA5AYAMO8DAADmBgAw8AMAAOcGADALKwAA0gYAMCwAANcGADDoAwAA0wYAMOkDAADUBgAw6gMAANUGACDrAwAA1gYAMOwDAADWBgAw7QMAANYGADDuAwAA1gYAMO8DAADYBgAw8AMAANkGADANDwAA3wYAIOoCAQAAAAHsAkAAAAAB-AIBAAAAAf4CQAAAAAGLAyAAAAABkgNAAAAAAacDAQAAAAGoAwEAAAABqQMBAAAAAaoDAQAAAAGrAwIAAAABrAMBAAAAAQIAAAAoACArAADeBgAgAwAAACgAICsAAN4GACAsAADcBgAgASQAAKkJADASDwAAjgUAIBMAAJwFACDnAgAAmwUAMOgCAAAmABDpAgAAmwUAMOoCAQC5BAAh7AJAALwEACH4AgEAAAAB_gJAALwEACGLAyAAuwQAIZIDQADWBAAhpgMBALoEACGnAwEAuQQAIagDAQC5BAAhqQMBALkEACGqAwEAuQQAIasDAgCKBQAhrAMBALoEACECAAAAKAAgJAAA3AYAIAIAAADaBgAgJAAA2wYAIBDnAgAA2QYAMOgCAADaBgAQ6QIAANkGADDqAgEAuQQAIewCQAC8BAAh-AIBALkEACH-AkAAvAQAIYsDIAC7BAAhkgNAANYEACGmAwEAugQAIacDAQC5BAAhqAMBALkEACGpAwEAuQQAIaoDAQC5BAAhqwMCAIoFACGsAwEAugQAIRDnAgAA2QYAMOgCAADaBgAQ6QIAANkGADDqAgEAuQQAIewCQAC8BAAh-AIBALkEACH-AkAAvAQAIYsDIAC7BAAhkgNAANYEACGmAwEAugQAIacDAQC5BAAhqAMBALkEACGpAwEAuQQAIaoDAQC5BAAhqwMCAIoFACGsAwEAugQAIQzqAgEAswUAIewCQACyBQAh-AIBALMFACH-AkAAsgUAIYsDIAC9BQAhkgNAANUFACGnAwEAswUAIagDAQCzBQAhqQMBALMFACGqAwEAswUAIasDAgDdBQAhrAMBALwFACENDwAA3QYAIOoCAQCzBQAh7AJAALIFACH4AgEAswUAIf4CQACyBQAhiwMgAL0FACGSA0AA1QUAIacDAQCzBQAhqAMBALMFACGpAwEAswUAIaoDAQCzBQAhqwMCAN0FACGsAwEAvAUAIQUrAACkCQAgLAAApwkAIOgDAAClCQAg6QMAAKYJACDuAwAAGgAgDQ8AAN8GACDqAgEAAAAB7AJAAAAAAfgCAQAAAAH-AkAAAAABiwMgAAAAAZIDQAAAAAGnAwEAAAABqAMBAAAAAakDAQAAAAGqAwEAAAABqwMCAAAAAawDAQAAAAEDKwAApAkAIOgDAAClCQAg7gMAABoAIAISAADtBgAgjAMBAAAAAQIAAAAyACArAADsBgAgAwAAADIAICsAAOwGACAsAADqBgAgASQAAKMJADAIEgAAiwUAIBMAAJUFACDnAgAAlAUAMOgCAAAwABDpAgAAlAUAMIwDAQC5BAAhpgMBALkEACHiAwAAkwUAIAIAAAAyACAkAADqBgAgAgAAAOgGACAkAADpBgAgBecCAADnBgAw6AIAAOgGABDpAgAA5wYAMIwDAQC5BAAhpgMBALkEACEF5wIAAOcGADDoAgAA6AYAEOkCAADnBgAwjAMBALkEACGmAwEAuQQAIQGMAwEAswUAIQISAADrBgAgjAMBALMFACEFKwAAngkAICwAAKEJACDoAwAAnwkAIOkDAACgCQAg7gMAACQAIAISAADtBgAgjAMBAAAAAQMrAACeCQAg6AMAAJ8JACDuAwAAJAAgBA4AAO8GACAUAADwBgAg-AIBAAAAAa4DAQAAAAEEKwAA4AYAMOgDAADhBgAw6gMAAOMGACDuAwAA5AYAMAQrAADSBgAw6AMAANMGADDqAwAA1QYAIO4DAADWBgAwAxAAAPIGACD4AgEAAAAB-QIBAAAAAQQrAADFBgAw6AMAAMYGADDqAwAAyAYAIO4DAADJBgAwAxUAALcFACDrAgEAAAAB7AJAAAAAAQIAAAA5ACArAAD7BgAgAwAAADkAICsAAPsGACAsAAD6BgAgASQAAJ0JADACAAAAOQAgJAAA-gYAIAIAAADHBQAgJAAA-QYAIALrAgEAswUAIewCQACyBQAhAxUAALUFACDrAgEAswUAIewCQACyBQAhAxUAALcFACDrAgEAAAAB7AJAAAAAAQ0TAACGBwAg7AJAAAAAAfgCAQAAAAH-AkAAAAABiwMgAAAAAZIDQAAAAAGmAwEAAAABpwMBAAAAAagDAQAAAAGpAwEAAAABqgMBAAAAAasDAgAAAAGsAwEAAAABAgAAACgAICsAAIUHACADAAAAKAAgKwAAhQcAICwAAIMHACABJAAAnAkAMAIAAAAoACAkAACDBwAgAgAAANoGACAkAACCBwAgDOwCQACyBQAh-AIBALMFACH-AkAAsgUAIYsDIAC9BQAhkgNAANUFACGmAwEAvAUAIacDAQCzBQAhqAMBALMFACGpAwEAswUAIaoDAQCzBQAhqwMCAN0FACGsAwEAvAUAIQ0TAACEBwAg7AJAALIFACH4AgEAswUAIf4CQACyBQAhiwMgAL0FACGSA0AA1QUAIaYDAQC8BQAhpwMBALMFACGoAwEAswUAIakDAQCzBQAhqgMBALMFACGrAwIA3QUAIawDAQC8BQAhBysAAJcJACAsAACaCQAg6AMAAJgJACDpAwAAmQkAIOwDAAAqACDtAwAAKgAg7gMAAC0AIA0TAACGBwAg7AJAAAAAAfgCAQAAAAH-AkAAAAABiwMgAAAAAZIDQAAAAAGmAwEAAAABpwMBAAAAAagDAQAAAAGpAwEAAAABqgMBAAAAAasDAgAAAAGsAwEAAAABAysAAJcJACDoAwAAmAkAIO4DAAAtACAOGAAAtAcAIBwAALUHACAdAAC2BwAg7AJAAAAAAfgCAQAAAAH-AkAAAAABiwMgAAAAAY4DAQAAAAGSA0AAAAABqwMCAAAAAa8DEAAAAAGwAxAAAAABsQMCAAAAAbIDgAAAAAECAAAAJAAgKwAAswcAIAMAAAAkACArAACzBwAgLAAAkgcAIAEkAACWCQAwFA8AAI4FACAYAADYBAAgHAAAgwUAIB0AAJkFACDnAgAAngUAMOgCAAAiABDpAgAAngUAMOoCAQC5BAAh7AJAALwEACH4AgEAAAAB_gJAALwEACGLAyAAuwQAIY4DAQC5BAAhkgNAANYEACGrAwIAigUAIa8DEACCBQAhsAMQAJ8FACGxAwIAigUAIbIDAACgBQAg5AMAAJ0FACACAAAAJAAgJAAAkgcAIAIAAACPBwAgJAAAkAcAIA_nAgAAjgcAMOgCAACPBwAQ6QIAAI4HADDqAgEAuQQAIewCQAC8BAAh-AIBALkEACH-AkAAvAQAIYsDIAC7BAAhjgMBALkEACGSA0AA1gQAIasDAgCKBQAhrwMQAIIFACGwAxAAnwUAIbEDAgCKBQAhsgMAAKAFACAP5wIAAI4HADDoAgAAjwcAEOkCAACOBwAw6gIBALkEACHsAkAAvAQAIfgCAQC5BAAh_gJAALwEACGLAyAAuwQAIY4DAQC5BAAhkgNAANYEACGrAwIAigUAIa8DEACCBQAhsAMQAJ8FACGxAwIAigUAIbIDAACgBQAgC-wCQACyBQAh-AIBALMFACH-AkAAsgUAIYsDIAC9BQAhjgMBALMFACGSA0AA1QUAIasDAgDdBQAhrwMQANMFACGwAxAAkQcAIbEDAgDdBQAhsgOAAAAAAQXrAxAAAAAB8QMQAAAAAfIDEAAAAAHzAxAAAAAB9AMQAAAAAQ4YAACTBwAgHAAAlAcAIB0AAJUHACDsAkAAsgUAIfgCAQCzBQAh_gJAALIFACGLAyAAvQUAIY4DAQCzBQAhkgNAANUFACGrAwIA3QUAIa8DEADTBQAhsAMQAJEHACGxAwIA3QUAIbIDgAAAAAELKwAAqgcAMCwAAK4HADDoAwAAqwcAMOkDAACsBwAw6gMAAK0HACDrAwAAmAYAMOwDAACYBgAw7QMAAJgGADDuAwAAmAYAMO8DAACvBwAw8AMAAJsGADALKwAAoQcAMCwAAKUHADDoAwAAogcAMOkDAACjBwAw6gMAAKQHACDrAwAA-wUAMOwDAAD7BQAw7QMAAPsFADDuAwAA-wUAMO8DAACmBwAw8AMAAP4FADALKwAAlgcAMCwAAJoHADDoAwAAlwcAMOkDAACYBwAw6gMAAJkHACDrAwAA5AYAMOwDAADkBgAw7QMAAOQGADDuAwAA5AYAMO8DAACbBwAw8AMAAOcGADACEwAAoAcAIKYDAQAAAAECAAAAMgAgKwAAnwcAIAMAAAAyACArAACfBwAgLAAAnQcAIAEkAACVCQAwAgAAADIAICQAAJ0HACACAAAA6AYAICQAAJwHACABpgMBALMFACECEwAAngcAIKYDAQCzBQAhBSsAAJAJACAsAACTCQAg6AMAAJEJACDpAwAAkgkAIO4DAAAtACACEwAAoAcAIKYDAQAAAAEDKwAAkAkAIOgDAACRCQAg7gMAAC0AIAwaAADgBQAg7AJAAAAAAfgCAQAAAAH-AkAAAAABggMBAAAAAYsDIAAAAAGNAwEAAAABjgMBAAAAAY8DEAAAAAGQAwIAAAABkQMQAAAAAZIDQAAAAAECAAAASAAgKwAAqQcAIAMAAABIACArAACpBwAgLAAAqAcAIAEkAACPCQAwAgAAAEgAICQAAKgHACACAAAA_wUAICQAAKcHACAL7AJAALIFACH4AgEAswUAIf4CQACyBQAhggMBALMFACGLAyAAvQUAIY0DAQCzBQAhjgMBALMFACGPAxAA0wUAIZADAgDdBQAhkQMQANMFACGSA0AA1QUAIQwaAADeBQAg7AJAALIFACH4AgEAswUAIf4CQACyBQAhggMBALMFACGLAyAAvQUAIY0DAQCzBQAhjgMBALMFACGPAxAA0wUAIZADAgDdBQAhkQMQANMFACGSA0AA1QUAIQwaAADgBQAg7AJAAAAAAfgCAQAAAAH-AkAAAAABggMBAAAAAYsDIAAAAAGNAwEAAAABjgMBAAAAAY8DEAAAAAGQAwIAAAABkQMQAAAAAZIDQAAAAAEIBwAAjQYAIOwCQAAAAAH4AgEAAAAB_gJAAAAAAYsDIAAAAAGQAwIAAAABkgNAAAAAAaEDAQAAAAECAAAAEQAgKwAAsgcAIAMAAAARACArAACyBwAgLAAAsQcAIAEkAACOCQAwAgAAABEAICQAALEHACACAAAAnAYAICQAALAHACAH7AJAALIFACH4AgEAswUAIf4CQACyBQAhiwMgAL0FACGQAwIA3QUAIZIDQADVBQAhoQMBALMFACEIBwAAiwYAIOwCQACyBQAh-AIBALMFACH-AkAAsgUAIYsDIAC9BQAhkAMCAN0FACGSA0AA1QUAIaEDAQCzBQAhCAcAAI0GACDsAkAAAAAB-AIBAAAAAf4CQAAAAAGLAyAAAAABkAMCAAAAAZIDQAAAAAGhAwEAAAABDhgAALQHACAcAAC1BwAgHQAAtgcAIOwCQAAAAAH4AgEAAAAB_gJAAAAAAYsDIAAAAAGOAwEAAAABkgNAAAAAAasDAgAAAAGvAxAAAAABsAMQAAAAAbEDAgAAAAGyA4AAAAABBCsAAKoHADDoAwAAqwcAMOoDAACtBwAg7gMAAJgGADAEKwAAoQcAMOgDAACiBwAw6gMAAKQHACDuAwAA-wUAMAQrAACWBwAw6AMAAJcHADDqAwAAmQcAIO4DAADkBgAwEgwAALgHACAOAAC5BwAgFAAAugcAIBYAALsHACAXAAC8BwAg7AJAAAAAAfgCAQAAAAH5AgEAAAAB-gIBAAAAAfsCAQAAAAH-AkAAAAABiQMAAAC8AwKLAyAAAAABkgNAAAAAAbkDAQAAAAG8AwEAAAABvQMgAAAAAb4DIAAAAAEDKwAAjAkAIOgDAACNCQAg7gMAABYAIAQrAACHBwAw6AMAAIgHADDqAwAAigcAIO4DAACLBwAwBCsAAPwGADDoAwAA_QYAMOoDAAD_BgAg7gMAANYGADAEKwAA8wYAMOgDAAD0BgAw6gMAAPYGACDuAwAAwwUAMAQrAAC5BgAw6AMAALoGADDqAwAAvAYAIO4DAAC9BgAwBCsAAKgGADDoAwAAqQYAMOoDAACrBgAg7gMAAKwGADAAAAAAAAAAAAAAAAAFKwAAhwkAICwAAIoJACDoAwAAiAkAIOkDAACJCQAg7gMAAD8AIAMrAACHCQAg6AMAAIgJACDuAwAAPwAgAAAABSsAAIIJACAsAACFCQAg6AMAAIMJACDpAwAAhAkAIO4DAAAaACADKwAAggkAIOgDAACDCQAg7gMAABoAIAAAAAAABSsAAP0IACAsAACACQAg6AMAAP4IACDpAwAA_wgAIO4DAAAaACADKwAA_QgAIOgDAAD-CAAg7gMAABoAIAAAAAcrAAD4CAAgLAAA-wgAIOgDAAD5CAAg6QMAAPoIACDsAwAAHgAg7QMAAB4AIO4DAADxAgAgAysAAPgIACDoAwAA-QgAIO4DAADxAgAgAAAABysAAPEIACAsAAD2CAAg6AMAAPIIACDpAwAA9QgAIOwDAAATACDtAwAAEwAg7gMAABYAIAsrAADsBwAwLAAA8QcAMOgDAADtBwAw6QMAAO4HADDqAwAA7wcAIOsDAADwBwAw7AMAAPAHADDtAwAA8AcAMO4DAADwBwAw7wMAAPIHADDwAwAA8wcAMAsrAADjBwAwLAAA5wcAMOgDAADkBwAw6QMAAOUHADDqAwAA5gcAIOsDAACsBgAw7AMAAKwGADDtAwAArAYAMO4DAACsBgAw7wMAAOgHADDwAwAArwYAMBINAADcBwAgDgAAuQcAIBQAALoHACAWAAC7BwAgFwAAvAcAIOwCQAAAAAH4AgEAAAAB-QIBAAAAAfoCAQAAAAH7AgEAAAAB_gJAAAAAAYkDAAAAvAMCiwMgAAAAAZIDQAAAAAG6AwEAAAABvAMBAAAAAb0DIAAAAAG-AyAAAAABAgAAABoAICsAAOsHACADAAAAGgAgKwAA6wcAICwAAOoHACABJAAA9AgAMAIAAAAaACAkAADqBwAgAgAAALAGACAkAADpBwAgDewCQACyBQAh-AIBALMFACH5AgEAswUAIfoCAQCzBQAh-wIBALwFACH-AkAAsgUAIYkDAACyBrwDIosDIAC9BQAhkgNAANUFACG6AwEAvAUAIbwDAQC8BQAhvQMgAL0FACG-AyAAvQUAIRINAADbBwAgDgAAtQYAIBQAALYGACAWAAC3BgAgFwAAuAYAIOwCQACyBQAh-AIBALMFACH5AgEAswUAIfoCAQCzBQAh-wIBALwFACH-AkAAsgUAIYkDAACyBrwDIosDIAC9BQAhkgNAANUFACG6AwEAvAUAIbwDAQC8BQAhvQMgAL0FACG-AyAAvQUAIRINAADcBwAgDgAAuQcAIBQAALoHACAWAAC7BwAgFwAAvAcAIOwCQAAAAAH4AgEAAAAB-QIBAAAAAfoCAQAAAAH7AgEAAAAB_gJAAAAAAYkDAAAAvAMCiwMgAAAAAZIDQAAAAAG6AwEAAAABvAMBAAAAAb0DIAAAAAG-AyAAAAABDQkAAPgHACAKAAD5BwAg7AJAAAAAAfgCAQAAAAH5AgEAAAAB-gIBAAAAAfwCAQAAAAH-AkAAAAABiwMgAAAAAZIDQAAAAAHAAwEAAAABwQMBAAAAAcIDAQAAAAECAAAAFgAgKwAA9wcAIAMAAAAWACArAAD3BwAgLAAA9gcAIAEkAADzCAAwEggAAKgFACAJAACpBQAgCgAA2wQAIOcCAACnBQAw6AIAABMAEOkCAACnBQAw7AJAALwEACH4AgEAAAAB-QIBALkEACH6AgEAAAAB_AIBALoEACH-AkAAvAQAIYsDIAC7BAAhkgNAANYEACG_AwEAugQAIcADAQC6BAAhwQMBALoEACHCAwEAugQAIQIAAAAWACAkAAD2BwAgAgAAAPQHACAkAAD1BwAgD-cCAADzBwAw6AIAAPQHABDpAgAA8wcAMOwCQAC8BAAh-AIBALkEACH5AgEAuQQAIfoCAQC5BAAh_AIBALoEACH-AkAAvAQAIYsDIAC7BAAhkgNAANYEACG_AwEAugQAIcADAQC6BAAhwQMBALoEACHCAwEAugQAIQ_nAgAA8wcAMOgCAAD0BwAQ6QIAAPMHADDsAkAAvAQAIfgCAQC5BAAh-QIBALkEACH6AgEAuQQAIfwCAQC6BAAh_gJAALwEACGLAyAAuwQAIZIDQADWBAAhvwMBALoEACHAAwEAugQAIcEDAQC6BAAhwgMBALoEACEL7AJAALIFACH4AgEAswUAIfkCAQCzBQAh-gIBALMFACH8AgEAvAUAIf4CQACyBQAhiwMgAL0FACGSA0AA1QUAIcADAQC8BQAhwQMBALwFACHCAwEAvAUAIQ0JAADhBwAgCgAA4gcAIOwCQACyBQAh-AIBALMFACH5AgEAswUAIfoCAQCzBQAh_AIBALwFACH-AkAAsgUAIYsDIAC9BQAhkgNAANUFACHAAwEAvAUAIcEDAQC8BQAhwgMBALwFACENCQAA-AcAIAoAAPkHACDsAkAAAAAB-AIBAAAAAfkCAQAAAAH6AgEAAAAB_AIBAAAAAf4CQAAAAAGLAyAAAAABkgNAAAAAAcADAQAAAAHBAwEAAAABwgMBAAAAAQQrAADsBwAw6AMAAO0HADDqAwAA7wcAIO4DAADwBwAwBCsAAOMHADDoAwAA5AcAMOoDAADmBwAg7gMAAKwGADADKwAA8QgAIOgDAADyCAAg7gMAABYAIAAAAAUrAADsCAAgLAAA7wgAIOgDAADtCAAg6QMAAO4IACDuAwAAAQAgAysAAOwIACDoAwAA7QgAIO4DAAABACAAAAAAAAAFKwAA5wgAICwAAOoIACDoAwAA6AgAIOkDAADpCAAg7gMAAAEAIAMrAADnCAAg6AMAAOgIACDuAwAAAQAgAAAABSsAAOIIACAsAADlCAAg6AMAAOMIACDpAwAA5AgAIO4DAAABACADKwAA4ggAIOgDAADjCAAg7gMAAAEAIAAAAAHrAwAAAN0DAgHrAwAAAN8DAgsrAAC5CAAwLAAAvggAMOgDAAC6CAAw6QMAALsIADDqAwAAvAgAIOsDAAC9CAAw7AMAAL0IADDtAwAAvQgAMO4DAAC9CAAw7wMAAL8IADDwAwAAwAgAMAsrAACtCAAwLAAAsggAMOgDAACuCAAw6QMAAK8IADDqAwAAsAgAIOsDAACxCAAw7AMAALEIADDtAwAAsQgAMO4DAACxCAAw7wMAALMIADDwAwAAtAgAMAcrAACoCAAgLAAAqwgAIOgDAACpCAAg6QMAAKoIACDsAwAACwAg7QMAAAsAIO4DAAC5AQAgBysAAKMIACAsAACmCAAg6AMAAKQIACDpAwAApQgAIOwDAAANACDtAwAADQAg7gMAAIkDACALKwAAlwgAMCwAAJwIADDoAwAAmAgAMOkDAACZCAAw6gMAAJoIACDrAwAAmwgAMOwDAACbCAAw7QMAAJsIADDuAwAAmwgAMO8DAACdCAAw8AMAAJ4IADAUGQAAhAYAIBsAAIUGACDsAkAAAAAB-AIBAAAAAf4CQAAAAAGJAwAAAJYDAosDIAAAAAGSA0AAAAABkwMBAAAAAZYDEAAAAAGXAxAAAAABmAMQAAAAAZkDEAAAAAGaAxAAAAABmwMBAAAAAZwDAQAAAAGdAwEAAAABngMBAAAAAZ8DAQAAAAGgAwEAAAABAgAAAFgAICsAAKIIACADAAAAWAAgKwAAoggAICwAAKEIACABJAAA4QgAMBkDAADXBAAgGQAAgwUAIBsAAIQFACDnAgAAgAUAMOgCAABWABDpAgAAgAUAMOwCQAC8BAAh-AIBAAAAAf4CQAC8BAAhiQMAAIEFlgMiiwMgALsEACGSA0AA1gQAIZMDAQAAAAGUAwEAuQQAIZYDEACCBQAhlwMQAIIFACGYAxAAggUAIZkDEACCBQAhmgMQAIIFACGbAwEAuQQAIZwDAQC5BAAhnQMBALkEACGeAwEAuQQAIZ8DAQC6BAAhoAMBALkEACECAAAAWAAgJAAAoQgAIAIAAACfCAAgJAAAoAgAIBbnAgAAnggAMOgCAACfCAAQ6QIAAJ4IADDsAkAAvAQAIfgCAQC5BAAh_gJAALwEACGJAwAAgQWWAyKLAyAAuwQAIZIDQADWBAAhkwMBALkEACGUAwEAuQQAIZYDEACCBQAhlwMQAIIFACGYAxAAggUAIZkDEACCBQAhmgMQAIIFACGbAwEAuQQAIZwDAQC5BAAhnQMBALkEACGeAwEAuQQAIZ8DAQC6BAAhoAMBALkEACEW5wIAAJ4IADDoAgAAnwgAEOkCAACeCAAw7AJAALwEACH4AgEAuQQAIf4CQAC8BAAhiQMAAIEFlgMiiwMgALsEACGSA0AA1gQAIZMDAQC5BAAhlAMBALkEACGWAxAAggUAIZcDEACCBQAhmAMQAIIFACGZAxAAggUAIZoDEACCBQAhmwMBALkEACGcAwEAuQQAIZ0DAQC5BAAhngMBALkEACGfAwEAugQAIaADAQC5BAAhEuwCQACyBQAh-AIBALMFACH-AkAAsgUAIYkDAADnBZYDIosDIAC9BQAhkgNAANUFACGTAwEAswUAIZYDEADTBQAhlwMQANMFACGYAxAA0wUAIZkDEADTBQAhmgMQANMFACGbAwEAswUAIZwDAQCzBQAhnQMBALMFACGeAwEAswUAIZ8DAQC8BQAhoAMBALMFACEUGQAA6QUAIBsAAOoFACDsAkAAsgUAIfgCAQCzBQAh_gJAALIFACGJAwAA5wWWAyKLAyAAvQUAIZIDQADVBQAhkwMBALMFACGWAxAA0wUAIZcDEADTBQAhmAMQANMFACGZAxAA0wUAIZoDEADTBQAhmwMBALMFACGcAwEAswUAIZ0DAQCzBQAhngMBALMFACGfAwEAvAUAIaADAQCzBQAhFBkAAIQGACAbAACFBgAg7AJAAAAAAfgCAQAAAAH-AkAAAAABiQMAAACWAwKLAyAAAAABkgNAAAAAAZMDAQAAAAGWAxAAAAABlwMQAAAAAZgDEAAAAAGZAxAAAAABmgMQAAAAAZsDAQAAAAGcAwEAAAABnQMBAAAAAZ4DAQAAAAGfAwEAAAABoAMBAAAAAQYZAAChBgAg7AJAAAAAAfgCAQAAAAH-AkAAAAABiwMgAAAAAZIDQAAAAAECAAAAiQMAICsAAKMIACADAAAADQAgKwAAowgAICwAAKcIACAIAAAADQAgGQAAkwYAICQAAKcIACDsAkAAsgUAIfgCAQCzBQAh_gJAALIFACGLAyAAvQUAIZIDQADVBQAhBhkAAJMGACDsAkAAsgUAIfgCAQCzBQAh_gJAALIFACGLAyAAvQUAIZIDQADVBQAhDOwCQAAAAAH4AgEAAAAB_gJAAAAAAZIDQAAAAAHDAwEAAAABxAMBAAAAAcUDAQAAAAHGAwEAAAABxwMBAAAAAcgDAQAAAAHJAwEAAAABygMBAAAAAQIAAAC5AQAgKwAAqAgAIAMAAAALACArAACoCAAgLAAArAgAIA4AAAALACAkAACsCAAg7AJAALIFACH4AgEAswUAIf4CQACyBQAhkgNAANUFACHDAwEAswUAIcQDAQCzBQAhxQMBALMFACHGAwEAvAUAIccDAQCzBQAhyAMBALMFACHJAwEAswUAIcoDAQCzBQAhDOwCQACyBQAh-AIBALMFACH-AkAAsgUAIZIDQADVBQAhwwMBALMFACHEAwEAswUAIcUDAQCzBQAhxgMBALwFACHHAwEAswUAIcgDAQCzBQAhyQMBALMFACHKAwEAswUAIQzsAkAAAAAB-AIBAAAAAf4CQAAAAAHNAwEAAAABzgMBAAAAAc8DAQAAAAHQAwEAAAAB0QMBAAAAAdIDQAAAAAHTA0AAAAAB1AMBAAAAAdUDAQAAAAECAAAACQAgKwAAuAgAIAMAAAAJACArAAC4CAAgLAAAtwgAIAEkAADgCAAwEQMAANcEACDnAgAArQUAMOgCAAAHABDpAgAArQUAMOwCQAC8BAAh-AIBAAAAAf4CQAC8BAAhlAMBALkEACHNAwEAuQQAIc4DAQC5BAAhzwMBALoEACHQAwEAugQAIdEDAQC6BAAh0gNAANYEACHTA0AA1gQAIdQDAQC6BAAh1QMBALoEACECAAAACQAgJAAAtwgAIAIAAAC1CAAgJAAAtggAIBDnAgAAtAgAMOgCAAC1CAAQ6QIAALQIADDsAkAAvAQAIfgCAQC5BAAh_gJAALwEACGUAwEAuQQAIc0DAQC5BAAhzgMBALkEACHPAwEAugQAIdADAQC6BAAh0QMBALoEACHSA0AA1gQAIdMDQADWBAAh1AMBALoEACHVAwEAugQAIRDnAgAAtAgAMOgCAAC1CAAQ6QIAALQIADDsAkAAvAQAIfgCAQC5BAAh_gJAALwEACGUAwEAuQQAIc0DAQC5BAAhzgMBALkEACHPAwEAugQAIdADAQC6BAAh0QMBALoEACHSA0AA1gQAIdMDQADWBAAh1AMBALoEACHVAwEAugQAIQzsAkAAsgUAIfgCAQCzBQAh_gJAALIFACHNAwEAswUAIc4DAQCzBQAhzwMBALwFACHQAwEAvAUAIdEDAQC8BQAh0gNAANUFACHTA0AA1QUAIdQDAQC8BQAh1QMBALwFACEM7AJAALIFACH4AgEAswUAIf4CQACyBQAhzQMBALMFACHOAwEAswUAIc8DAQC8BQAh0AMBALwFACHRAwEAvAUAIdIDQADVBQAh0wNAANUFACHUAwEAvAUAIdUDAQC8BQAhDOwCQAAAAAH4AgEAAAAB_gJAAAAAAc0DAQAAAAHOAwEAAAABzwMBAAAAAdADAQAAAAHRAwEAAAAB0gNAAAAAAdMDQAAAAAHUAwEAAAAB1QMBAAAAAQfsAkAAAAAB-AIBAAAAAf4CQAAAAAHMA0AAAAAB1gMBAAAAAdcDAQAAAAHYAwEAAAABAgAAAAUAICsAAMQIACADAAAABQAgKwAAxAgAICwAAMMIACABJAAA3wgAMAwDAADXBAAg5wIAAK4FADDoAgAAAwAQ6QIAAK4FADDsAkAAvAQAIfgCAQAAAAH-AkAAvAQAIZQDAQC5BAAhzANAALwEACHWAwEAAAAB1wMBALoEACHYAwEAugQAIQIAAAAFACAkAADDCAAgAgAAAMEIACAkAADCCAAgC-cCAADACAAw6AIAAMEIABDpAgAAwAgAMOwCQAC8BAAh-AIBALkEACH-AkAAvAQAIZQDAQC5BAAhzANAALwEACHWAwEAuQQAIdcDAQC6BAAh2AMBALoEACEL5wIAAMAIADDoAgAAwQgAEOkCAADACAAw7AJAALwEACH4AgEAuQQAIf4CQAC8BAAhlAMBALkEACHMA0AAvAQAIdYDAQC5BAAh1wMBALoEACHYAwEAugQAIQfsAkAAsgUAIfgCAQCzBQAh_gJAALIFACHMA0AAsgUAIdYDAQCzBQAh1wMBALwFACHYAwEAvAUAIQfsAkAAsgUAIfgCAQCzBQAh_gJAALIFACHMA0AAsgUAIdYDAQCzBQAh1wMBALwFACHYAwEAvAUAIQfsAkAAAAAB-AIBAAAAAf4CQAAAAAHMA0AAAAAB1gMBAAAAAdcDAQAAAAHYAwEAAAABBCsAALkIADDoAwAAuggAMOoDAAC8CAAg7gMAAL0IADAEKwAArQgAMOgDAACuCAAw6gMAALAIACDuAwAAsQgAMAMrAACoCAAg6AMAAKkIACDuAwAAuQEAIAMrAACjCAAg6AMAAKQIACDuAwAAiQMAIAQrAACXCAAw6AMAAJgIADDqAwAAmggAIO4DAACbCAAwAAADAwAAogYAIJIDAAC4BQAgxgMAALgFACADAwAAogYAIBkAAKMGACCSAwAAuAUAIAAAAAUDAACiBgAgGQAAzwgAIBsAANAIACCSAwAAuAUAIJ8DAAC4BQAgBg8AANMIACAYAACjBgAgHAAAzwgAIB0AANgIACCSAwAAuAUAILADAAC4BQAgCgwAANoIACANAADbCAAgDgAA3AgAIBQAANkIACAWAADMBQAgFwAA3QgAIPsCAAC4BQAgkgMAALgFACC6AwAAuAUAILwDAAC4BQAgAAMKAADMBQAg-wIAALgFACD8AgAAuAUAIAMOAADYCAAgEQAA1wgAIBQAANkIACACDwAA0wgAIBAAANQIACAAAAkIAADaCAAgCQAA3ggAIAoAAL4HACD8AgAAuAUAIJIDAAC4BQAgvwMAALgFACDAAwAAuAUAIMEDAAC4BQAgwgMAALgFACAHCgAAvgcAIPsCAAC4BQAgkgMAALgFACCiAwAAuAUAIKMDAAC4BQAgpAMAALgFACClAwAAuAUAIAAAAAfsAkAAAAAB-AIBAAAAAf4CQAAAAAHMA0AAAAAB1gMBAAAAAdcDAQAAAAHYAwEAAAABDOwCQAAAAAH4AgEAAAAB_gJAAAAAAc0DAQAAAAHOAwEAAAABzwMBAAAAAdADAQAAAAHRAwEAAAAB0gNAAAAAAdMDQAAAAAHUAwEAAAAB1QMBAAAAARLsAkAAAAAB-AIBAAAAAf4CQAAAAAGJAwAAAJYDAosDIAAAAAGSA0AAAAABkwMBAAAAAZYDEAAAAAGXAxAAAAABmAMQAAAAAZkDEAAAAAGaAxAAAAABmwMBAAAAAZwDAQAAAAGdAwEAAAABngMBAAAAAZ8DAQAAAAGgAwEAAAABEAUAAMYIACAGAADHCAAgBwAAyAgAIB4AAMkIACDsAkAAAAAB-AIBAAAAAfkCAQAAAAH-AkAAAAABiQMAAADfAwKLAyAAAAABkgNAAAAAAdkDAQAAAAHaAyAAAAAB2wMBAAAAAd0DAAAA3QMC3wMgAAAAAQIAAAABACArAADiCAAgAwAAAF4AICsAAOIIACAsAADmCAAgEgAAAF4AIAUAAJMIACAGAACUCAAgBwAAlQgAIB4AAJYIACAkAADmCAAg7AJAALIFACH4AgEAswUAIfkCAQCzBQAh_gJAALIFACGJAwAAkQjfAyKLAyAAvQUAIZIDQADVBQAh2QMBALMFACHaAyAAvQUAIdsDAQC8BQAh3QMAAJAI3QMi3wMgAL0FACEQBQAAkwgAIAYAAJQIACAHAACVCAAgHgAAlggAIOwCQACyBQAh-AIBALMFACH5AgEAswUAIf4CQACyBQAhiQMAAJEI3wMiiwMgAL0FACGSA0AA1QUAIdkDAQCzBQAh2gMgAL0FACHbAwEAvAUAId0DAACQCN0DIt8DIAC9BQAhEAQAAMUIACAGAADHCAAgBwAAyAgAIB4AAMkIACDsAkAAAAAB-AIBAAAAAfkCAQAAAAH-AkAAAAABiQMAAADfAwKLAyAAAAABkgNAAAAAAdkDAQAAAAHaAyAAAAAB2wMBAAAAAd0DAAAA3QMC3wMgAAAAAQIAAAABACArAADnCAAgAwAAAF4AICsAAOcIACAsAADrCAAgEgAAAF4AIAQAAJIIACAGAACUCAAgBwAAlQgAIB4AAJYIACAkAADrCAAg7AJAALIFACH4AgEAswUAIfkCAQCzBQAh_gJAALIFACGJAwAAkQjfAyKLAyAAvQUAIZIDQADVBQAh2QMBALMFACHaAyAAvQUAIdsDAQC8BQAh3QMAAJAI3QMi3wMgAL0FACEQBAAAkggAIAYAAJQIACAHAACVCAAgHgAAlggAIOwCQACyBQAh-AIBALMFACH5AgEAswUAIf4CQACyBQAhiQMAAJEI3wMiiwMgAL0FACGSA0AA1QUAIdkDAQCzBQAh2gMgAL0FACHbAwEAvAUAId0DAACQCN0DIt8DIAC9BQAhEAQAAMUIACAFAADGCAAgBwAAyAgAIB4AAMkIACDsAkAAAAAB-AIBAAAAAfkCAQAAAAH-AkAAAAABiQMAAADfAwKLAyAAAAABkgNAAAAAAdkDAQAAAAHaAyAAAAAB2wMBAAAAAd0DAAAA3QMC3wMgAAAAAQIAAAABACArAADsCAAgAwAAAF4AICsAAOwIACAsAADwCAAgEgAAAF4AIAQAAJIIACAFAACTCAAgBwAAlQgAIB4AAJYIACAkAADwCAAg7AJAALIFACH4AgEAswUAIfkCAQCzBQAh_gJAALIFACGJAwAAkQjfAyKLAyAAvQUAIZIDQADVBQAh2QMBALMFACHaAyAAvQUAIdsDAQC8BQAh3QMAAJAI3QMi3wMgAL0FACEQBAAAkggAIAUAAJMIACAHAACVCAAgHgAAlggAIOwCQACyBQAh-AIBALMFACH5AgEAswUAIf4CQACyBQAhiQMAAJEI3wMiiwMgAL0FACGSA0AA1QUAIdkDAQCzBQAh2gMgAL0FACHbAwEAvAUAId0DAACQCN0DIt8DIAC9BQAhDggAAPoHACAKAAD5BwAg7AJAAAAAAfgCAQAAAAH5AgEAAAAB-gIBAAAAAfwCAQAAAAH-AkAAAAABiwMgAAAAAZIDQAAAAAG_AwEAAAABwAMBAAAAAcEDAQAAAAHCAwEAAAABAgAAABYAICsAAPEIACAL7AJAAAAAAfgCAQAAAAH5AgEAAAAB-gIBAAAAAfwCAQAAAAH-AkAAAAABiwMgAAAAAZIDQAAAAAHAAwEAAAABwQMBAAAAAcIDAQAAAAEN7AJAAAAAAfgCAQAAAAH5AgEAAAAB-gIBAAAAAfsCAQAAAAH-AkAAAAABiQMAAAC8AwKLAyAAAAABkgNAAAAAAboDAQAAAAG8AwEAAAABvQMgAAAAAb4DIAAAAAEDAAAAEwAgKwAA8QgAICwAAPcIACAQAAAAEwAgCAAA4AcAIAoAAOIHACAkAAD3CAAg7AJAALIFACH4AgEAswUAIfkCAQCzBQAh-gIBALMFACH8AgEAvAUAIf4CQACyBQAhiwMgAL0FACGSA0AA1QUAIb8DAQC8BQAhwAMBALwFACHBAwEAvAUAIcIDAQC8BQAhDggAAOAHACAKAADiBwAg7AJAALIFACH4AgEAswUAIfkCAQCzBQAh-gIBALMFACH8AgEAvAUAIf4CQACyBQAhiwMgAL0FACGSA0AA1QUAIb8DAQC8BQAhwAMBALwFACHBAwEAvAUAIcIDAQC8BQAhDOwCQAAAAAH4AgEAAAAB-QIBAAAAAfoCAQAAAAH7AgEAAAAB_gJAAAAAAYsDIAAAAAGSA0AAAAABogMBAAAAAaMDAQAAAAGkAwEAAAABpQMBAAAAAQIAAADxAgAgKwAA-AgAIAMAAAAeACArAAD4CAAgLAAA_AgAIA4AAAAeACAkAAD8CAAg7AJAALIFACH4AgEAswUAIfkCAQCzBQAh-gIBALMFACH7AgEAvAUAIf4CQACyBQAhiwMgAL0FACGSA0AA1QUAIaIDAQC8BQAhowMBALwFACGkAwEAvAUAIaUDAQC8BQAhDOwCQACyBQAh-AIBALMFACH5AgEAswUAIfoCAQCzBQAh-wIBALwFACH-AkAAsgUAIYsDIAC9BQAhkgNAANUFACGiAwEAvAUAIaMDAQC8BQAhpAMBALwFACGlAwEAvAUAIRMMAAC4BwAgDQAA3AcAIBQAALoHACAWAAC7BwAgFwAAvAcAIOwCQAAAAAH4AgEAAAAB-QIBAAAAAfoCAQAAAAH7AgEAAAAB_gJAAAAAAYkDAAAAvAMCiwMgAAAAAZIDQAAAAAG5AwEAAAABugMBAAAAAbwDAQAAAAG9AyAAAAABvgMgAAAAAQIAAAAaACArAAD9CAAgAwAAABgAICsAAP0IACAsAACBCQAgFQAAABgAIAwAALQGACANAADbBwAgFAAAtgYAIBYAALcGACAXAAC4BgAgJAAAgQkAIOwCQACyBQAh-AIBALMFACH5AgEAswUAIfoCAQCzBQAh-wIBALwFACH-AkAAsgUAIYkDAACyBrwDIosDIAC9BQAhkgNAANUFACG5AwEAswUAIboDAQC8BQAhvAMBALwFACG9AyAAvQUAIb4DIAC9BQAhEwwAALQGACANAADbBwAgFAAAtgYAIBYAALcGACAXAAC4BgAg7AJAALIFACH4AgEAswUAIfkCAQCzBQAh-gIBALMFACH7AgEAvAUAIf4CQACyBQAhiQMAALIGvAMiiwMgAL0FACGSA0AA1QUAIbkDAQCzBQAhugMBALwFACG8AwEAvAUAIb0DIAC9BQAhvgMgAL0FACETDAAAuAcAIA0AANwHACAOAAC5BwAgFAAAugcAIBYAALsHACDsAkAAAAAB-AIBAAAAAfkCAQAAAAH6AgEAAAAB-wIBAAAAAf4CQAAAAAGJAwAAALwDAosDIAAAAAGSA0AAAAABuQMBAAAAAboDAQAAAAG8AwEAAAABvQMgAAAAAb4DIAAAAAECAAAAGgAgKwAAggkAIAMAAAAYACArAACCCQAgLAAAhgkAIBUAAAAYACAMAAC0BgAgDQAA2wcAIA4AALUGACAUAAC2BgAgFgAAtwYAICQAAIYJACDsAkAAsgUAIfgCAQCzBQAh-QIBALMFACH6AgEAswUAIfsCAQC8BQAh_gJAALIFACGJAwAAsga8AyKLAyAAvQUAIZIDQADVBQAhuQMBALMFACG6AwEAvAUAIbwDAQC8BQAhvQMgAL0FACG-AyAAvQUAIRMMAAC0BgAgDQAA2wcAIA4AALUGACAUAAC2BgAgFgAAtwYAIOwCQACyBQAh-AIBALMFACH5AgEAswUAIfoCAQCzBQAh-wIBALwFACH-AkAAsgUAIYkDAACyBrwDIosDIAC9BQAhkgNAANUFACG5AwEAswUAIboDAQC8BQAhvAMBALwFACG9AyAAvQUAIb4DIAC9BQAhBA8AANAHACDqAgEAAAAB-AIBAAAAAfkCAQAAAAECAAAAPwAgKwAAhwkAIAMAAAA9ACArAACHCQAgLAAAiwkAIAYAAAA9ACAPAADPBwAgJAAAiwkAIOoCAQCzBQAh-AIBALMFACH5AgEAswUAIQQPAADPBwAg6gIBALMFACH4AgEAswUAIfkCAQCzBQAhDggAAPoHACAJAAD4BwAg7AJAAAAAAfgCAQAAAAH5AgEAAAAB-gIBAAAAAfwCAQAAAAH-AkAAAAABiwMgAAAAAZIDQAAAAAG_AwEAAAABwAMBAAAAAcEDAQAAAAHCAwEAAAABAgAAABYAICsAAIwJACAH7AJAAAAAAfgCAQAAAAH-AkAAAAABiwMgAAAAAZADAgAAAAGSA0AAAAABoQMBAAAAAQvsAkAAAAAB-AIBAAAAAf4CQAAAAAGCAwEAAAABiwMgAAAAAY0DAQAAAAGOAwEAAAABjwMQAAAAAZADAgAAAAGRAxAAAAABkgNAAAAAAQURAADLBwAgFAAA8AYAIPgCAQAAAAGtAwEAAAABrgMBAAAAAQIAAAAtACArAACQCQAgAwAAACoAICsAAJAJACAsAACUCQAgBwAAACoAIBEAAMoHACAUAADRBgAgJAAAlAkAIPgCAQCzBQAhrQMBALMFACGuAwEAswUAIQURAADKBwAgFAAA0QYAIPgCAQCzBQAhrQMBALMFACGuAwEAswUAIQGmAwEAAAABC-wCQAAAAAH4AgEAAAAB_gJAAAAAAYsDIAAAAAGOAwEAAAABkgNAAAAAAasDAgAAAAGvAxAAAAABsAMQAAAAAbEDAgAAAAGyA4AAAAABBQ4AAO8GACARAADLBwAg-AIBAAAAAa0DAQAAAAGuAwEAAAABAgAAAC0AICsAAJcJACADAAAAKgAgKwAAlwkAICwAAJsJACAHAAAAKgAgDgAA0AYAIBEAAMoHACAkAACbCQAg-AIBALMFACGtAwEAswUAIa4DAQCzBQAhBQ4AANAGACARAADKBwAg-AIBALMFACGtAwEAswUAIa4DAQCzBQAhDOwCQAAAAAH4AgEAAAAB_gJAAAAAAYsDIAAAAAGSA0AAAAABpgMBAAAAAacDAQAAAAGoAwEAAAABqQMBAAAAAaoDAQAAAAGrAwIAAAABrAMBAAAAAQLrAgEAAAAB7AJAAAAAAQ8PAADXBwAgGAAAtAcAIBwAALUHACDqAgEAAAAB7AJAAAAAAfgCAQAAAAH-AkAAAAABiwMgAAAAAY4DAQAAAAGSA0AAAAABqwMCAAAAAa8DEAAAAAGwAxAAAAABsQMCAAAAAbIDgAAAAAECAAAAJAAgKwAAngkAIAMAAAAiACArAACeCQAgLAAAogkAIBEAAAAiACAPAADWBwAgGAAAkwcAIBwAAJQHACAkAACiCQAg6gIBALMFACHsAkAAsgUAIfgCAQCzBQAh_gJAALIFACGLAyAAvQUAIY4DAQCzBQAhkgNAANUFACGrAwIA3QUAIa8DEADTBQAhsAMQAJEHACGxAwIA3QUAIbIDgAAAAAEPDwAA1gcAIBgAAJMHACAcAACUBwAg6gIBALMFACHsAkAAsgUAIfgCAQCzBQAh_gJAALIFACGLAyAAvQUAIY4DAQCzBQAhkgNAANUFACGrAwIA3QUAIa8DEADTBQAhsAMQAJEHACGxAwIA3QUAIbIDgAAAAAEBjAMBAAAAARMMAAC4BwAgDQAA3AcAIA4AALkHACAWAAC7BwAgFwAAvAcAIOwCQAAAAAH4AgEAAAAB-QIBAAAAAfoCAQAAAAH7AgEAAAAB_gJAAAAAAYkDAAAAvAMCiwMgAAAAAZIDQAAAAAG5AwEAAAABugMBAAAAAbwDAQAAAAG9AyAAAAABvgMgAAAAAQIAAAAaACArAACkCQAgAwAAABgAICsAAKQJACAsAACoCQAgFQAAABgAIAwAALQGACANAADbBwAgDgAAtQYAIBYAALcGACAXAAC4BgAgJAAAqAkAIOwCQACyBQAh-AIBALMFACH5AgEAswUAIfoCAQCzBQAh-wIBALwFACH-AkAAsgUAIYkDAACyBrwDIosDIAC9BQAhkgNAANUFACG5AwEAswUAIboDAQC8BQAhvAMBALwFACG9AyAAvQUAIb4DIAC9BQAhEwwAALQGACANAADbBwAgDgAAtQYAIBYAALcGACAXAAC4BgAg7AJAALIFACH4AgEAswUAIfkCAQCzBQAh-gIBALMFACH7AgEAvAUAIf4CQACyBQAhiQMAALIGvAMiiwMgAL0FACGSA0AA1QUAIbkDAQCzBQAhugMBALwFACG8AwEAvAUAIb0DIAC9BQAhvgMgAL0FACEM6gIBAAAAAewCQAAAAAH4AgEAAAAB_gJAAAAAAYsDIAAAAAGSA0AAAAABpwMBAAAAAagDAQAAAAGpAwEAAAABqgMBAAAAAasDAgAAAAGsAwEAAAABAvgCAQAAAAGuAwEAAAABAvgCAQAAAAH5AgEAAAABAwAAABMAICsAAIwJACAsAACuCQAgEAAAABMAIAgAAOAHACAJAADhBwAgJAAArgkAIOwCQACyBQAh-AIBALMFACH5AgEAswUAIfoCAQCzBQAh_AIBALwFACH-AkAAsgUAIYsDIAC9BQAhkgNAANUFACG_AwEAvAUAIcADAQC8BQAhwQMBALwFACHCAwEAvAUAIQ4IAADgBwAgCQAA4QcAIOwCQACyBQAh-AIBALMFACH5AgEAswUAIfoCAQCzBQAh_AIBALwFACH-AkAAsgUAIYsDIAC9BQAhkgNAANUFACG_AwEAvAUAIcADAQC8BQAhwQMBALwFACHCAwEAvAUAIQ3sAkAAAAAB-AIBAAAAAfkCAQAAAAH6AgEAAAAB-wIBAAAAAf4CQAAAAAGJAwAAALwDAosDIAAAAAGSA0AAAAABuQMBAAAAAbwDAQAAAAG9AyAAAAABvgMgAAAAARAEAADFCAAgBQAAxggAIAYAAMcIACAeAADJCAAg7AJAAAAAAfgCAQAAAAH5AgEAAAAB_gJAAAAAAYkDAAAA3wMCiwMgAAAAAZIDQAAAAAHZAwEAAAAB2gMgAAAAAdsDAQAAAAHdAwAAAN0DAt8DIAAAAAECAAAAAQAgKwAAsAkAIAfsAkAAAAAB-AIBAAAAAf4CQAAAAAGLAyAAAAABjAMBAAAAAZADAgAAAAGSA0AAAAABAwAAAF4AICsAALAJACAsAAC1CQAgEgAAAF4AIAQAAJIIACAFAACTCAAgBgAAlAgAIB4AAJYIACAkAAC1CQAg7AJAALIFACH4AgEAswUAIfkCAQCzBQAh_gJAALIFACGJAwAAkQjfAyKLAyAAvQUAIZIDQADVBQAh2QMBALMFACHaAyAAvQUAIdsDAQC8BQAh3QMAAJAI3QMi3wMgAL0FACEQBAAAkggAIAUAAJMIACAGAACUCAAgHgAAlggAIOwCQACyBQAh-AIBALMFACH5AgEAswUAIf4CQACyBQAhiQMAAJEI3wMiiwMgAL0FACGSA0AA1QUAIdkDAQCzBQAh2gMgAL0FACHbAwEAvAUAId0DAACQCN0DIt8DIAC9BQAhDw8AANcHACAcAAC1BwAgHQAAtgcAIOoCAQAAAAHsAkAAAAAB-AIBAAAAAf4CQAAAAAGLAyAAAAABjgMBAAAAAZIDQAAAAAGrAwIAAAABrwMQAAAAAbADEAAAAAGxAwIAAAABsgOAAAAAAQIAAAAkACArAAC2CQAgBwMAAKAGACDsAkAAAAAB-AIBAAAAAf4CQAAAAAGLAyAAAAABkgNAAAAAAZQDAQAAAAECAAAAiQMAICsAALgJACADAAAAIgAgKwAAtgkAICwAALwJACARAAAAIgAgDwAA1gcAIBwAAJQHACAdAACVBwAgJAAAvAkAIOoCAQCzBQAh7AJAALIFACH4AgEAswUAIf4CQACyBQAhiwMgAL0FACGOAwEAswUAIZIDQADVBQAhqwMCAN0FACGvAxAA0wUAIbADEACRBwAhsQMCAN0FACGyA4AAAAABDw8AANYHACAcAACUBwAgHQAAlQcAIOoCAQCzBQAh7AJAALIFACH4AgEAswUAIf4CQACyBQAhiwMgAL0FACGOAwEAswUAIZIDQADVBQAhqwMCAN0FACGvAxAA0wUAIbADEACRBwAhsQMCAN0FACGyA4AAAAABAwAAAA0AICsAALgJACAsAAC_CQAgCQAAAA0AIAMAAJIGACAkAAC_CQAg7AJAALIFACH4AgEAswUAIf4CQACyBQAhiwMgAL0FACGSA0AA1QUAIZQDAQCzBQAhBwMAAJIGACDsAkAAsgUAIfgCAQCzBQAh_gJAALIFACGLAyAAvQUAIZIDQADVBQAhlAMBALMFACEQBAAAxQgAIAUAAMYIACAGAADHCAAgBwAAyAgAIOwCQAAAAAH4AgEAAAAB-QIBAAAAAf4CQAAAAAGJAwAAAN8DAosDIAAAAAGSA0AAAAAB2QMBAAAAAdoDIAAAAAHbAwEAAAAB3QMAAADdAwLfAyAAAAABAgAAAAEAICsAAMAJACAL7AJAAAAAAfgCAQAAAAH-AkAAAAABiwMgAAAAAYwDAQAAAAGNAwEAAAABjgMBAAAAAY8DEAAAAAGQAwIAAAABkQMQAAAAAZIDQAAAAAEK7AJAAAAAAfgCAQAAAAH-AkAAAAABhAMAAACEAwKFAwEAAAABhgMBAAAAAYcDEAAAAAGJAwAAAIkDAooDQAAAAAGLAyAAAAABAwAAAF4AICsAAMAJACAsAADGCQAgEgAAAF4AIAQAAJIIACAFAACTCAAgBgAAlAgAIAcAAJUIACAkAADGCQAg7AJAALIFACH4AgEAswUAIfkCAQCzBQAh_gJAALIFACGJAwAAkQjfAyKLAyAAvQUAIZIDQADVBQAh2QMBALMFACHaAyAAvQUAIdsDAQC8BQAh3QMAAJAI3QMi3wMgAL0FACEQBAAAkggAIAUAAJMIACAGAACUCAAgBwAAlQgAIOwCQACyBQAh-AIBALMFACH5AgEAswUAIf4CQACyBQAhiQMAAJEI3wMiiwMgAL0FACGSA0AA1QUAIdkDAQCzBQAh2gMgAL0FACHbAwEAvAUAId0DAACQCN0DIt8DIAC9BQAhDw8AANcHACAYAAC0BwAgHQAAtgcAIOoCAQAAAAHsAkAAAAAB-AIBAAAAAf4CQAAAAAGLAyAAAAABjgMBAAAAAZIDQAAAAAGrAwIAAAABrwMQAAAAAbADEAAAAAGxAwIAAAABsgOAAAAAAQIAAAAkACArAADHCQAgFQMAAIMGACAbAACFBgAg7AJAAAAAAfgCAQAAAAH-AkAAAAABiQMAAACWAwKLAyAAAAABkgNAAAAAAZMDAQAAAAGUAwEAAAABlgMQAAAAAZcDEAAAAAGYAxAAAAABmQMQAAAAAZoDEAAAAAGbAwEAAAABnAMBAAAAAZ0DAQAAAAGeAwEAAAABnwMBAAAAAaADAQAAAAECAAAAWAAgKwAAyQkAIAMAAAAiACArAADHCQAgLAAAzQkAIBEAAAAiACAPAADWBwAgGAAAkwcAIB0AAJUHACAkAADNCQAg6gIBALMFACHsAkAAsgUAIfgCAQCzBQAh_gJAALIFACGLAyAAvQUAIY4DAQCzBQAhkgNAANUFACGrAwIA3QUAIa8DEADTBQAhsAMQAJEHACGxAwIA3QUAIbIDgAAAAAEPDwAA1gcAIBgAAJMHACAdAACVBwAg6gIBALMFACHsAkAAsgUAIfgCAQCzBQAh_gJAALIFACGLAyAAvQUAIY4DAQCzBQAhkgNAANUFACGrAwIA3QUAIa8DEADTBQAhsAMQAJEHACGxAwIA3QUAIbIDgAAAAAEDAAAAVgAgKwAAyQkAICwAANAJACAXAAAAVgAgAwAA6AUAIBsAAOoFACAkAADQCQAg7AJAALIFACH4AgEAswUAIf4CQACyBQAhiQMAAOcFlgMiiwMgAL0FACGSA0AA1QUAIZMDAQCzBQAhlAMBALMFACGWAxAA0wUAIZcDEADTBQAhmAMQANMFACGZAxAA0wUAIZoDEADTBQAhmwMBALMFACGcAwEAswUAIZ0DAQCzBQAhngMBALMFACGfAwEAvAUAIaADAQCzBQAhFQMAAOgFACAbAADqBQAg7AJAALIFACH4AgEAswUAIf4CQACyBQAhiQMAAOcFlgMiiwMgAL0FACGSA0AA1QUAIZMDAQCzBQAhlAMBALMFACGWAxAA0wUAIZcDEADTBQAhmAMQANMFACGZAxAA0wUAIZoDEADTBQAhmwMBALMFACGcAwEAswUAIZ0DAQCzBQAhngMBALMFACGfAwEAvAUAIaADAQCzBQAhFQMAAIMGACAZAACEBgAg7AJAAAAAAfgCAQAAAAH-AkAAAAABiQMAAACWAwKLAyAAAAABkgNAAAAAAZMDAQAAAAGUAwEAAAABlgMQAAAAAZcDEAAAAAGYAxAAAAABmQMQAAAAAZoDEAAAAAGbAwEAAAABnAMBAAAAAZ0DAQAAAAGeAwEAAAABnwMBAAAAAaADAQAAAAECAAAAWAAgKwAA0QkAIAMAAABWACArAADRCQAgLAAA1QkAIBcAAABWACADAADoBQAgGQAA6QUAICQAANUJACDsAkAAsgUAIfgCAQCzBQAh_gJAALIFACGJAwAA5wWWAyKLAyAAvQUAIZIDQADVBQAhkwMBALMFACGUAwEAswUAIZYDEADTBQAhlwMQANMFACGYAxAA0wUAIZkDEADTBQAhmgMQANMFACGbAwEAswUAIZwDAQCzBQAhnQMBALMFACGeAwEAswUAIZ8DAQC8BQAhoAMBALMFACEVAwAA6AUAIBkAAOkFACDsAkAAsgUAIfgCAQCzBQAh_gJAALIFACGJAwAA5wWWAyKLAyAAvQUAIZIDQADVBQAhkwMBALMFACGUAwEAswUAIZYDEADTBQAhlwMQANMFACGYAxAA0wUAIZkDEADTBQAhmgMQANMFACGbAwEAswUAIZwDAQCzBQAhnQMBALMFACGeAwEAswUAIZ8DAQC8BQAhoAMBALMFACEC6gIBAAAAAewCQAAAAAEI7AJAAAAAAfgCAQAAAAH5AgEAAAAB-gIBAAAAAfsCAQAAAAH8AgEAAAAB_QIgAAAAAf4CQAAAAAECAAAA-QMAICsAANcJACATDAAAuAcAIA0AANwHACAOAAC5BwAgFAAAugcAIBcAALwHACDsAkAAAAAB-AIBAAAAAfkCAQAAAAH6AgEAAAAB-wIBAAAAAf4CQAAAAAGJAwAAALwDAosDIAAAAAGSA0AAAAABuQMBAAAAAboDAQAAAAG8AwEAAAABvQMgAAAAAb4DIAAAAAECAAAAGgAgKwAA2QkAIAMAAAD8AwAgKwAA1wkAICwAAN0JACAKAAAA_AMAICQAAN0JACDsAkAAsgUAIfgCAQCzBQAh-QIBALMFACH6AgEAswUAIfsCAQC8BQAh_AIBALwFACH9AiAAvQUAIf4CQACyBQAhCOwCQACyBQAh-AIBALMFACH5AgEAswUAIfoCAQCzBQAh-wIBALwFACH8AgEAvAUAIf0CIAC9BQAh_gJAALIFACEDAAAAGAAgKwAA2QkAICwAAOAJACAVAAAAGAAgDAAAtAYAIA0AANsHACAOAAC1BgAgFAAAtgYAIBcAALgGACAkAADgCQAg7AJAALIFACH4AgEAswUAIfkCAQCzBQAh-gIBALMFACH7AgEAvAUAIf4CQACyBQAhiQMAALIGvAMiiwMgAL0FACGSA0AA1QUAIbkDAQCzBQAhugMBALwFACG8AwEAvAUAIb0DIAC9BQAhvgMgAL0FACETDAAAtAYAIA0AANsHACAOAAC1BgAgFAAAtgYAIBcAALgGACDsAkAAsgUAIfgCAQCzBQAh-QIBALMFACH6AgEAswUAIfsCAQC8BQAh_gJAALIFACGJAwAAsga8AyKLAyAAvQUAIZIDQADVBQAhuQMBALMFACG6AwEAvAUAIbwDAQC8BQAhvQMgAL0FACG-AyAAvQUAIQYEBgIFCgMGDAQHDgULAB0eWRgBAwABAQMAAQEDAAEDAwABCwAcGRIGAgcABRIABwULABsPAAgYRQYcSRcdUREHCwAWDAAJDR8LDiUHFCkNFjoTF0APBAgUCQkXCQobCAsACgIJHAAKHQACCiAICwAMAQohAAIPAAgTKw4ECwASDjMREQAPFDQNAwsAEA8ACBAuDgEQLwACEgAHEwAOAg41ABQ2AAIPAAgVABQCCjsTCwAVAQo8AAQOQQAUQgAWQwAXRAACEgAHGgAYBAMAAQsAGhlKFxtOGQEaABgCGU8AG1AAAxhSABxTAB1UAAEZVQADBFoABVsAHlwAAAAAAwsAIjEAIzIAJAAAAAMLACIxACMyACQBAwABAQMAAQMLACkxACoyACsAAAADCwApMQAqMgArAQMAAQEDAAEDCwAwMQAxMgAyAAAAAwsAMDEAMTIAMgAAAAMLADgxADkyADoAAAADCwA4MQA5MgA6AQMAAQEDAAEDCwA_MQBAMgBBAAAAAwsAPzEAQDIAQQEI2wEJAQjhAQkDCwBGMQBHMgBIAAAAAwsARjEARzIASAIMAAkN8wELAgwACQ35AQsDCwBNMQBOMgBPAAAAAwsATTEATjIATwEPAAgBDwAIBQsAVDEAVzIAWKMBAFWkAQBWAAAAAAAFCwBUMQBXMgBYowEAVaQBAFYBDwAIAQ8ACAMLAF0xAF4yAF8AAAADCwBdMQBeMgBfAREADwERAA8DCwBkMQBlMgBmAAAAAwsAZDEAZTIAZgISAAcTAA4CEgAHEwAOAwsAazEAbDIAbQAAAAMLAGsxAGwyAG0CDwAIE-MCDgIPAAgT6QIOBQsAcjEAdTIAdqMBAHOkAQB0AAAAAAAFCwByMQB1MgB2owEAc6QBAHQAAAMLAHsxAHwyAH0AAAADCwB7MQB8MgB9AQMAAQEDAAEDCwCCATEAgwEyAIQBAAAAAwsAggExAIMBMgCEAQIHAAUSAAcCBwAFEgAHBQsAiQExAIwBMgCNAaMBAIoBpAEAiwEAAAAAAAULAIkBMQCMATIAjQGjAQCKAaQBAIsBAQMAAQEDAAEFCwCSATEAlQEyAJYBowEAkwGkAQCUAQAAAAAABQsAkgExAJUBMgCWAaMBAJMBpAEAlAECEgAHGgAYAhIABxoAGAULAJsBMQCeATIAnwGjAQCcAaQBAJ0BAAAAAAAFCwCbATEAngEyAJ8BowEAnAGkAQCdAQEaABgBGgAYBQsApAExAKcBMgCoAaMBAKUBpAEApgEAAAAAAAULAKQBMQCnATIAqAGjAQClAaQBAKYBAAADCwCtATEArgEyAK8BAAAAAwsArQExAK4BMgCvAQIPAAgVABQCDwAIFQAUAwsAtAExALUBMgC2AQAAAAMLALQBMQC1ATIAtgEfAgEgXQEhYAEiYQEjYgElZAEmZh4nZx8oaQEpax4qbCAtbQEubgEvbx4zciE0cyU1dAI2dQI3dgI4dwI5eAI6egI7fB48fSY9fwI-gQEeP4IBJ0CDAQJBhAECQoUBHkOIAShEiQEsRYoBA0aLAQNHjAEDSI0BA0mOAQNKkAEDS5IBHkyTAS1NlQEDTpcBHk-YAS5QmQEDUZoBA1KbAR5TngEvVJ8BM1WhATRWogE0V6UBNFimATRZpwE0WqkBNFurAR5crAE1Xa4BNF6wAR5fsQE2YLIBNGGzATRitAEeY7cBN2S4ATtlugEEZrsBBGe9AQRovgEEab8BBGrBAQRrwwEebMQBPG3GAQRuyAEeb8kBPXDKAQRxywEEcswBHnPPAT500AFCddEBCXbSAQl30wEJeNQBCXnVAQl61wEJe9kBHnzaAUN93QEJft8BHn_gAUSAAeIBCYEB4wEJggHkAR6DAecBRYQB6AFJhQHpAQiGAeoBCIcB6wEIiAHsAQiJAe0BCIoB7wEIiwHxAR6MAfIBSo0B9QEIjgH3AR6PAfgBS5AB-gEIkQH7AQiSAfwBHpMB_wFMlAGAAlCVAYECB5YBggIHlwGDAgeYAYQCB5kBhQIHmgGHAgebAYkCHpwBigJRnQGMAgeeAY4CHp8BjwJSoAGQAgehAZECB6IBkgIepQGVAlOmAZYCWacBlwIPqAGYAg-pAZkCD6oBmgIPqwGbAg-sAZ0CD60BnwIergGgAlqvAaICD7ABpAIesQGlAluyAaYCD7MBpwIPtAGoAh61AasCXLYBrAJgtwGtAg64Aa4CDrkBrwIOugGwAg67AbECDrwBswIOvQG1Ah6-AbYCYb8BuAIOwAG6Ah7BAbsCYsIBvAIOwwG9Ag7EAb4CHsUBwQJjxgHCAmfHAcMCEcgBxAIRyQHFAhHKAcYCEcsBxwIRzAHJAhHNAcsCHs4BzAJozwHOAhHQAdACHtEB0QJp0gHSAhHTAdMCEdQB1AIe1QHXAmrWAdgCbtcB2QIN2AHaAg3ZAdsCDdoB3AIN2wHdAg3cAd8CDd0B4QIe3gHiAm_fAeUCDeAB5wIe4QHoAnDiAeoCDeMB6wIN5AHsAh7lAe8CceYB8AJ35wHyAgvoAfMCC-kB9QIL6gH2AgvrAfcCC-wB-QIL7QH7Ah7uAfwCeO8B_gIL8AGAAx7xAYEDefIBggML8wGDAwv0AYQDHvUBhwN69gGIA373AYoDBfgBiwMF-QGNAwX6AY4DBfsBjwMF_AGRAwX9AZMDHv4BlAN__wGWAwWAApgDHoECmQOAAYICmgMFgwKbAwWEApwDHoUCnwOBAYYCoAOFAYcCoQMGiAKiAwaJAqMDBooCpAMGiwKlAwaMAqcDBo0CqQMejgKqA4YBjwKsAwaQAq4DHpECrwOHAZICsAMGkwKxAwaUArIDHpUCtQOIAZYCtgOOAZcCtwMYmAK4AxiZArkDGJoCugMYmwK7AxicAr0DGJ0CvwMengLAA48BnwLCAxigAsQDHqECxQOQAaICxgMYowLHAxikAsgDHqUCywORAaYCzAOXAacCzQMXqALOAxepAs8DF6oC0AMXqwLRAxesAtMDF60C1QMergLWA5gBrwLYAxewAtoDHrEC2wOZAbIC3AMXswLdAxe0At4DHrUC4QOaAbYC4gOgAbcC4wMZuALkAxm5AuUDGboC5gMZuwLnAxm8AukDGb0C6wMevgLsA6EBvwLuAxnAAvADHsEC8QOiAcIC8gMZwwLzAxnEAvQDHsUC9wOjAcYC-AOpAccC-gMUyAL7AxTJAv4DFMoC_wMUywKABBTMAoIEFM0ChAQezgKFBKoBzwKHBBTQAokEHtECigSrAdICiwQU0wKMBBTUAo0EHtUCkASsAdYCkQSwAdcCkgQT2AKTBBPZApQEE9oClQQT2wKWBBPcApgEE90CmgQe3gKbBLEB3wKdBBPgAp8EHuECoASyAeICoQQT4wKiBBPkAqMEHuUCpgSzAeYCpwS3AQ"
+  strings: JSON.parse('["where","orderBy","cursor","user","sessions","accounts","address","cart","parent","children","products","category","featuredCategories","_count","brand","variants","product","values","option","variant","optionValue","images","collection","collections","productOptions","cartItems","usages","orders","coupon","order","couponUsage","items","payments","orderItems","optionValues","User.findUnique","User.findUniqueOrThrow","User.findFirst","User.findFirstOrThrow","User.findMany","data","User.createOne","User.createMany","User.createManyAndReturn","User.updateOne","User.updateMany","User.updateManyAndReturn","create","update","User.upsertOne","User.deleteOne","User.deleteMany","having","_min","_max","User.groupBy","User.aggregate","Session.findUnique","Session.findUniqueOrThrow","Session.findFirst","Session.findFirstOrThrow","Session.findMany","Session.createOne","Session.createMany","Session.createManyAndReturn","Session.updateOne","Session.updateMany","Session.updateManyAndReturn","Session.upsertOne","Session.deleteOne","Session.deleteMany","Session.groupBy","Session.aggregate","Account.findUnique","Account.findUniqueOrThrow","Account.findFirst","Account.findFirstOrThrow","Account.findMany","Account.createOne","Account.createMany","Account.createManyAndReturn","Account.updateOne","Account.updateMany","Account.updateManyAndReturn","Account.upsertOne","Account.deleteOne","Account.deleteMany","Account.groupBy","Account.aggregate","Verification.findUnique","Verification.findUniqueOrThrow","Verification.findFirst","Verification.findFirstOrThrow","Verification.findMany","Verification.createOne","Verification.createMany","Verification.createManyAndReturn","Verification.updateOne","Verification.updateMany","Verification.updateManyAndReturn","Verification.upsertOne","Verification.deleteOne","Verification.deleteMany","Verification.groupBy","Verification.aggregate","Address.findUnique","Address.findUniqueOrThrow","Address.findFirst","Address.findFirstOrThrow","Address.findMany","Address.createOne","Address.createMany","Address.createManyAndReturn","Address.updateOne","Address.updateMany","Address.updateManyAndReturn","Address.upsertOne","Address.deleteOne","Address.deleteMany","Address.groupBy","Address.aggregate","Category.findUnique","Category.findUniqueOrThrow","Category.findFirst","Category.findFirstOrThrow","Category.findMany","Category.createOne","Category.createMany","Category.createManyAndReturn","Category.updateOne","Category.updateMany","Category.updateManyAndReturn","Category.upsertOne","Category.deleteOne","Category.deleteMany","Category.groupBy","Category.aggregate","Product.findUnique","Product.findUniqueOrThrow","Product.findFirst","Product.findFirstOrThrow","Product.findMany","Product.createOne","Product.createMany","Product.createManyAndReturn","Product.updateOne","Product.updateMany","Product.updateManyAndReturn","Product.upsertOne","Product.deleteOne","Product.deleteMany","Product.groupBy","Product.aggregate","ProductVariant.findUnique","ProductVariant.findUniqueOrThrow","ProductVariant.findFirst","ProductVariant.findFirstOrThrow","ProductVariant.findMany","ProductVariant.createOne","ProductVariant.createMany","ProductVariant.createManyAndReturn","ProductVariant.updateOne","ProductVariant.updateMany","ProductVariant.updateManyAndReturn","ProductVariant.upsertOne","ProductVariant.deleteOne","ProductVariant.deleteMany","_avg","_sum","ProductVariant.groupBy","ProductVariant.aggregate","ProductOption.findUnique","ProductOption.findUniqueOrThrow","ProductOption.findFirst","ProductOption.findFirstOrThrow","ProductOption.findMany","ProductOption.createOne","ProductOption.createMany","ProductOption.createManyAndReturn","ProductOption.updateOne","ProductOption.updateMany","ProductOption.updateManyAndReturn","ProductOption.upsertOne","ProductOption.deleteOne","ProductOption.deleteMany","ProductOption.groupBy","ProductOption.aggregate","OptionValue.findUnique","OptionValue.findUniqueOrThrow","OptionValue.findFirst","OptionValue.findFirstOrThrow","OptionValue.findMany","OptionValue.createOne","OptionValue.createMany","OptionValue.createManyAndReturn","OptionValue.updateOne","OptionValue.updateMany","OptionValue.updateManyAndReturn","OptionValue.upsertOne","OptionValue.deleteOne","OptionValue.deleteMany","OptionValue.groupBy","OptionValue.aggregate","VariantOptionValue.findUnique","VariantOptionValue.findUniqueOrThrow","VariantOptionValue.findFirst","VariantOptionValue.findFirstOrThrow","VariantOptionValue.findMany","VariantOptionValue.createOne","VariantOptionValue.createMany","VariantOptionValue.createManyAndReturn","VariantOptionValue.updateOne","VariantOptionValue.updateMany","VariantOptionValue.updateManyAndReturn","VariantOptionValue.upsertOne","VariantOptionValue.deleteOne","VariantOptionValue.deleteMany","VariantOptionValue.groupBy","VariantOptionValue.aggregate","ProductImage.findUnique","ProductImage.findUniqueOrThrow","ProductImage.findFirst","ProductImage.findFirstOrThrow","ProductImage.findMany","ProductImage.createOne","ProductImage.createMany","ProductImage.createManyAndReturn","ProductImage.updateOne","ProductImage.updateMany","ProductImage.updateManyAndReturn","ProductImage.upsertOne","ProductImage.deleteOne","ProductImage.deleteMany","ProductImage.groupBy","ProductImage.aggregate","Brand.findUnique","Brand.findUniqueOrThrow","Brand.findFirst","Brand.findFirstOrThrow","Brand.findMany","Brand.createOne","Brand.createMany","Brand.createManyAndReturn","Brand.updateOne","Brand.updateMany","Brand.updateManyAndReturn","Brand.upsertOne","Brand.deleteOne","Brand.deleteMany","Brand.groupBy","Brand.aggregate","Cart.findUnique","Cart.findUniqueOrThrow","Cart.findFirst","Cart.findFirstOrThrow","Cart.findMany","Cart.createOne","Cart.createMany","Cart.createManyAndReturn","Cart.updateOne","Cart.updateMany","Cart.updateManyAndReturn","Cart.upsertOne","Cart.deleteOne","Cart.deleteMany","Cart.groupBy","Cart.aggregate","CartItem.findUnique","CartItem.findUniqueOrThrow","CartItem.findFirst","CartItem.findFirstOrThrow","CartItem.findMany","CartItem.createOne","CartItem.createMany","CartItem.createManyAndReturn","CartItem.updateOne","CartItem.updateMany","CartItem.updateManyAndReturn","CartItem.upsertOne","CartItem.deleteOne","CartItem.deleteMany","CartItem.groupBy","CartItem.aggregate","Order.findUnique","Order.findUniqueOrThrow","Order.findFirst","Order.findFirstOrThrow","Order.findMany","Order.createOne","Order.createMany","Order.createManyAndReturn","Order.updateOne","Order.updateMany","Order.updateManyAndReturn","Order.upsertOne","Order.deleteOne","Order.deleteMany","Order.groupBy","Order.aggregate","ShippingSettings.findUnique","ShippingSettings.findUniqueOrThrow","ShippingSettings.findFirst","ShippingSettings.findFirstOrThrow","ShippingSettings.findMany","ShippingSettings.createOne","ShippingSettings.createMany","ShippingSettings.createManyAndReturn","ShippingSettings.updateOne","ShippingSettings.updateMany","ShippingSettings.updateManyAndReturn","ShippingSettings.upsertOne","ShippingSettings.deleteOne","ShippingSettings.deleteMany","ShippingSettings.groupBy","ShippingSettings.aggregate","OrderItem.findUnique","OrderItem.findUniqueOrThrow","OrderItem.findFirst","OrderItem.findFirstOrThrow","OrderItem.findMany","OrderItem.createOne","OrderItem.createMany","OrderItem.createManyAndReturn","OrderItem.updateOne","OrderItem.updateMany","OrderItem.updateManyAndReturn","OrderItem.upsertOne","OrderItem.deleteOne","OrderItem.deleteMany","OrderItem.groupBy","OrderItem.aggregate","Payment.findUnique","Payment.findUniqueOrThrow","Payment.findFirst","Payment.findFirstOrThrow","Payment.findMany","Payment.createOne","Payment.createMany","Payment.createManyAndReturn","Payment.updateOne","Payment.updateMany","Payment.updateManyAndReturn","Payment.upsertOne","Payment.deleteOne","Payment.deleteMany","Payment.groupBy","Payment.aggregate","Coupon.findUnique","Coupon.findUniqueOrThrow","Coupon.findFirst","Coupon.findFirstOrThrow","Coupon.findMany","Coupon.createOne","Coupon.createMany","Coupon.createManyAndReturn","Coupon.updateOne","Coupon.updateMany","Coupon.updateManyAndReturn","Coupon.upsertOne","Coupon.deleteOne","Coupon.deleteMany","Coupon.groupBy","Coupon.aggregate","CouponUsage.findUnique","CouponUsage.findUniqueOrThrow","CouponUsage.findFirst","CouponUsage.findFirstOrThrow","CouponUsage.findMany","CouponUsage.createOne","CouponUsage.createMany","CouponUsage.createManyAndReturn","CouponUsage.updateOne","CouponUsage.updateMany","CouponUsage.updateManyAndReturn","CouponUsage.upsertOne","CouponUsage.deleteOne","CouponUsage.deleteMany","CouponUsage.groupBy","CouponUsage.aggregate","Collection.findUnique","Collection.findUniqueOrThrow","Collection.findFirst","Collection.findFirstOrThrow","Collection.findMany","Collection.createOne","Collection.createMany","Collection.createManyAndReturn","Collection.updateOne","Collection.updateMany","Collection.updateManyAndReturn","Collection.upsertOne","Collection.deleteOne","Collection.deleteMany","Collection.groupBy","Collection.aggregate","ProductCollection.findUnique","ProductCollection.findUniqueOrThrow","ProductCollection.findFirst","ProductCollection.findFirstOrThrow","ProductCollection.findMany","ProductCollection.createOne","ProductCollection.createMany","ProductCollection.createManyAndReturn","ProductCollection.updateOne","ProductCollection.updateMany","ProductCollection.updateManyAndReturn","ProductCollection.upsertOne","ProductCollection.deleteOne","ProductCollection.deleteMany","ProductCollection.groupBy","ProductCollection.aggregate","BannerImage.findUnique","BannerImage.findUniqueOrThrow","BannerImage.findFirst","BannerImage.findFirstOrThrow","BannerImage.findMany","BannerImage.createOne","BannerImage.createMany","BannerImage.createManyAndReturn","BannerImage.updateOne","BannerImage.updateMany","BannerImage.updateManyAndReturn","BannerImage.upsertOne","BannerImage.deleteOne","BannerImage.deleteMany","BannerImage.groupBy","BannerImage.aggregate","featuredCategory.findUnique","featuredCategory.findUniqueOrThrow","featuredCategory.findFirst","featuredCategory.findFirstOrThrow","featuredCategory.findMany","featuredCategory.createOne","featuredCategory.createMany","featuredCategory.createManyAndReturn","featuredCategory.updateOne","featuredCategory.updateMany","featuredCategory.updateManyAndReturn","featuredCategory.upsertOne","featuredCategory.deleteOne","featuredCategory.deleteMany","featuredCategory.groupBy","featuredCategory.aggregate","AND","OR","NOT","id","categoryId","position","isDeleted","createdAt","updatedAt","deletedAt","equals","in","notIn","lt","lte","gt","gte","not","contains","startsWith","endsWith","url","urlName","publicId","type","groupValue","productId","collectionId","name","slug","description","imageUrl","isActive","every","some","none","couponId","userId","orderId","code","DiscountType","discountType","discountValue","minOrderAmount","maxDiscountAmount","usageLimit","usagePerUser","usedCount","startsAt","expiresAt","PaymentMethod","method","provider","transactionId","amount","PaymentStatus","status","paidAt","variantId","productName","sku","unitPrice","quantity","totalPrice","insideDhakaFee","outsideDhakaFee","orderNumber","OrderStatus","subtotal","discountTotal","shippingFee","tax","grandTotal","shippingName","shippingPhone","shippingAddress","shippingCity","shippingPostalCode","shippingCountry","cartId","logoUrl","logoUrlPublicId","logoUrlName","logoUrlType","optionValueId","optionId","value","price","compareAtPrice","stockQuantity","attributes","string_contains","string_starts_with","string_ends_with","array_starts_with","array_ends_with","array_contains","brandId","ProductStatus","imageAttribute","hasVariants","noVariants","parentId","imageUrlPublicId","imageUrlName","imageUrlType","fullName","phone","address1","address2","city","upozila","district","country","identifier","accountId","providerId","accessToken","refreshToken","idToken","accessTokenExpiresAt","refreshTokenExpiresAt","scope","password","token","ipAddress","userAgent","email","emailVerified","image","UserRole","role","UserStatus","needPasswordChange","productId_name","productId_collectionId","variantId_optionValueId","optionId_value","productId_sku","cartId_variantId","is","isNot","connectOrCreate","upsert","createMany","set","disconnect","delete","connect","updateMany","deleteMany","increment","decrement","multiply","divide"]'),
+  graph: "6AvoAZADFAQAAJcGACAFAACYBgAgBgAAmQYAIAcAAJoGACAbAADkBQAguwMAAJQGADC8AwAAbQAQvQMAAJQGADC-AwEAAAABwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACHXAwEAxgUAIfMDAACWBsAEIroEAQAAAAG7BCAAyQUAIbwEAQDIBQAhvgQAAJUGvgQiwAQgAMkFACEBAAAAAQAgDAMAAPYFACC7AwAAzAYAMLwDAAADABC9AwAAzAYAML4DAQDGBQAhwgNAAMoFACHDA0AAygUAIeADAQDGBQAh7ANAAMoFACG3BAEAxgUAIbgEAQDIBQAhuQQBAMgFACEDAwAAhwgAILgEAADNBgAguQQAAM0GACAMAwAA9gUAILsDAADMBgAwvAMAAAMAEL0DAADMBgAwvgMBAAAAAcIDQADKBQAhwwNAAMoFACHgAwEAxgUAIewDQADKBQAhtwQBAAAAAbgEAQDIBQAhuQQBAMgFACEDAAAAAwAgAQAABAAwAgAABQAgEQMAAPYFACC7AwAAywYAMLwDAAAHABC9AwAAywYAML4DAQDGBQAhwgNAAMoFACHDA0AAygUAIeADAQDGBQAhrgQBAMYFACGvBAEAxgUAIbAEAQDIBQAhsQQBAMgFACGyBAEAyAUAIbMEQADLBQAhtARAAMsFACG1BAEAyAUAIbYEAQDIBQAhCAMAAIcIACCwBAAAzQYAILEEAADNBgAgsgQAAM0GACCzBAAAzQYAILQEAADNBgAgtQQAAM0GACC2BAAAzQYAIBEDAAD2BQAguwMAAMsGADC8AwAABwAQvQMAAMsGADC-AwEAAAABwgNAAMoFACHDA0AAygUAIeADAQDGBQAhrgQBAMYFACGvBAEAxgUAIbAEAQDIBQAhsQQBAMgFACGyBAEAyAUAIbMEQADLBQAhtARAAMsFACG1BAEAyAUAIbYEAQDIBQAhAwAAAAcAIAEAAAgAMAIAAAkAIBEDAAD2BQAguwMAAIgGADC8AwAACwAQvQMAAIgGADC-AwEAxgUAIcIDQADKBQAhwwNAAMoFACHEA0AAywUAIeADAQDGBQAhpQQBAMYFACGmBAEAxgUAIacEAQDGBQAhqAQBAMgFACGpBAEAxgUAIaoEAQDGBQAhqwQBAMYFACGsBAEAxgUAIQEAAAALACALAwAA9gUAIB8AAPcFACC7AwAA9QUAMLwDAAANABC9AwAA9QUAML4DAQDGBQAhwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACHgAwEAxgUAIQEAAAANACANBwAAygYAIBMAAKgGACC7AwAAyQYAMLwDAAAPABC9AwAAyQYAML4DAQDGBQAhwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACH1AwEAxgUAIfkDAgDHBQAhigQBAMYFACEDBwAAvAoAIBMAAMIKACDEAwAAzQYAIA4HAADKBgAgEwAAqAYAILsDAADJBgAwvAMAAA8AEL0DAADJBgAwvgMBAAAAAcEDIADJBQAhwgNAAMoFACHDA0AAygUAIcQDQADLBQAh9QMBAMYFACH5AwIAxwUAIYoEAQDGBQAhxgQAAMgGACADAAAADwAgAQAAEAAwAgAAEQAgEwgAAMUGACAJAADGBgAgCgAA-gUAIAwAAMcGACC7AwAAxAYAMLwDAAATABC9AwAAxAYAML4DAQDGBQAhwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACHXAwEAxgUAIdgDAQDGBQAh2gMBAMgFACGhBAEAyAUAIaIEAQDIBQAhowQBAMgFACGkBAEAyAUAIQEAAAATACAKCAAAygoAIAkAAM4KACAKAACiCQAgDAAAzwoAIMQDAADNBgAg2gMAAM0GACChBAAAzQYAIKIEAADNBgAgowQAAM0GACCkBAAAzQYAIBMIAADFBgAgCQAAxgYAIAoAAPoFACAMAADHBgAguwMAAMQGADC8AwAAEwAQvQMAAMQGADC-AwEAAAABwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACHXAwEAxgUAIdgDAQAAAAHaAwEAyAUAIaEEAQDIBQAhogQBAMgFACGjBAEAyAUAIaQEAQDIBQAhAwAAABMAIAEAABUAMAIAABYAIBcLAAC-BgAgDgAAwQYAIA8AAMIGACAVAAC3BgAgFwAAzwUAIBgAAMMGACC7AwAAvwYAMLwDAAAYABC9AwAAvwYAML4DAQDGBQAhvwMBAMYFACHBAyAAyQUAIcIDQADKBQAhwwNAAMoFACHEA0AAywUAIdcDAQDGBQAh2AMBAMYFACHZAwEAyAUAIfMDAADABp4EIpwEAQDIBQAhngQBAMgFACGfBCAAyQUAIaAEIADJBQAhCgsAAMoKACAOAADLCgAgDwAAzAoAIBUAAMkKACAXAAD4BgAgGAAAzQoAIMQDAADNBgAg2QMAAM0GACCcBAAAzQYAIJ4EAADNBgAgFwsAAL4GACAOAADBBgAgDwAAwgYAIBUAALcGACAXAADPBQAgGAAAwwYAILsDAAC_BgAwvAMAABgAEL0DAAC_BgAwvgMBAAAAAb8DAQDGBQAhwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACHXAwEAxgUAIdgDAQAAAAHZAwEAyAUAIfMDAADABp4EIpwEAQDIBQAhngQBAMgFACGfBCAAyQUAIaAEIADJBQAhAwAAABgAIAEAABkAMAIAABoAIAsLAAC-BgAguwMAAL0GADC8AwAAHAAQvQMAAL0GADC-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_AyL9AwEAxgUAIf8DEADgBQAhgAQQAOAFACGBBBAA4AUAIYIEEADgBQAhgwQQAOAFACGEBAEAxgUAIYUEAQDGBQAhhgQBAMYFACGHBAEAxgUAIYgEAQDIBQAhiQQBAMYFACEIAwAAhwgAIBwAAMEKACAeAAC-CgAgHwAAvwoAICAAAMAKACDEAwAAzQYAIN8DAADNBgAgiAQAAM0GACAcAwAA9gUAIBwAAKQGACAeAAChBgAgHwAAogYAICAAAKMGACC7AwAAnwYAMLwDAABUABC9AwAAnwYAML4DAQAAAAHBAyAAyQUAIcIDQADKBQAhwwNAAMoFACHEA0AAywUAId8DAQDIBQAh4AMBAMYFACHzAwAAoAb_AyL9AwEAAAAB_wMQAOAFACGABBAA4AUAIYEEEADgBQAhggQQAOAFACGDBBAA4AUAIYQEAQDGBQAhhQQBAMYFACGGBAEAxgUAIYcEAQDGBQAhiAQBAMgFACGJBAEAxgUAIQMAAABUACABAABVADACAABWACABAAAATwAgAQAAAFQAIAMAAABLACABAABMADACAABNACAPHQAAngYAILsDAACbBgAwvAMAAFsAEL0DAACbBgAwvgMBAMYFACHBAyAAyQUAIcIDQADKBQAhwwNAAMoFACHhAwEAxgUAIe4DAACcBu4DIu8DAQDIBQAh8AMBAMgFACHxAxAA4AUAIfMDAACdBvMDIvQDQADLBQAhBB0AAL0KACDvAwAAzQYAIPADAADNBgAg9AMAAM0GACAPHQAAngYAILsDAACbBgAwvAMAAFsAEL0DAACbBgAwvgMBAAAAAcEDIADJBQAhwgNAAMoFACHDA0AAygUAIeEDAQDGBQAh7gMAAJwG7gMi7wMBAMgFACHwAwEAAAAB8QMQAOAFACHzAwAAnQbzAyL0A0AAywUAIQMAAABbACABAABcADACAABdACAWGgAA4wUAIBsAAOQFACC7AwAA3gUAMLwDAABfABC9AwAA3gUAML4DAQDGBQAhwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACHZAwEAyAUAIdsDIADJBQAh4gMBAMYFACHkAwAA3wXkAyLlAxAA4AUAIeYDEADhBQAh5wMQAOEFACHoAwIA4gUAIekDAgDiBQAh6gMCAMcFACHrA0AAygUAIewDQADKBQAhAQAAAF8AIAEAAABLACABAAAAWwAgAwAAADUAIAEAADYAMAIAADcAIAEAAAAPACABAAAASwAgAQAAADUAIAEAAAAPACADAAAAVAAgAQAAVQAwAgAAVgAgAQAAAAMAIAEAAAAHACABAAAAVAAgAQAAAAEAIBQEAACXBgAgBQAAmAYAIAYAAJkGACAHAACaBgAgGwAA5AUAILsDAACUBgAwvAMAAG0AEL0DAACUBgAwvgMBAMYFACHBAyAAyQUAIcIDQADKBQAhwwNAAMoFACHEA0AAywUAIdcDAQDGBQAh8wMAAJYGwAQiugQBAMYFACG7BCAAyQUAIbwEAQDIBQAhvgQAAJUGvgQiwAQgAMkFACEHBAAAuQoAIAUAALoKACAGAAC7CgAgBwAAvAoAIBsAANAHACDEAwAAzQYAILwEAADNBgAgAwAAAG0AIAEAAG4AMAIAAAEAIAMAAABtACABAABuADACAAABACADAAAAbQAgAQAAbgAwAgAAAQAgEQQAALQKACAFAAC1CgAgBgAAtgoAIAcAALcKACAbAAC4CgAgvgMBAAAAAcEDIAAAAAHCA0AAAAABwwNAAAAAAcQDQAAAAAHXAwEAAAAB8wMAAADABAK6BAEAAAABuwQgAAAAAbwEAQAAAAG-BAAAAL4EAsAEIAAAAAEBKAAAcgAgDL4DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB1wMBAAAAAfMDAAAAwAQCugQBAAAAAbsEIAAAAAG8BAEAAAABvgQAAAC-BALABCAAAAABASgAAHQAMAEoAAB0ADARBAAAhAoAIAUAAIUKACAGAACGCgAgBwAAhwoAIBsAAIgKACC-AwEA0wYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh1wMBANMGACHzAwAAgwrABCK6BAEA0wYAIbsEIADVBgAhvAQBAN8GACG-BAAAggq-BCLABCAA1QYAIQIAAAABACAoAAB3ACAMvgMBANMGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHEA0AA1wYAIdcDAQDTBgAh8wMAAIMKwAQiugQBANMGACG7BCAA1QYAIbwEAQDfBgAhvgQAAIIKvgQiwAQgANUGACECAAAAbQAgKAAAeQAgAgAAAG0AICgAAHkAIAMAAAABACAvAAByACAwAAB3ACABAAAAAQAgAQAAAG0AIAUNAAD_CQAgNQAAgQoAIDYAAIAKACDEAwAAzQYAILwEAADNBgAgD7sDAACNBgAwvAMAAIABABC9AwAAjQYAML4DAQCwBQAhwQMgALIFACHCA0AAswUAIcMDQACzBQAhxANAALQFACHXAwEAsAUAIfMDAACPBsAEIroEAQCwBQAhuwQgALIFACG8BAEAwgUAIb4EAACOBr4EIsAEIACyBQAhAwAAAG0AIAEAAH8AMDQAAIABACADAAAAbQAgAQAAbgAwAgAAAQAgAQAAAAUAIAEAAAAFACADAAAAAwAgAQAABAAwAgAABQAgAwAAAAMAIAEAAAQAMAIAAAUAIAMAAAADACABAAAEADACAAAFACAJAwAA_gkAIL4DAQAAAAHCA0AAAAABwwNAAAAAAeADAQAAAAHsA0AAAAABtwQBAAAAAbgEAQAAAAG5BAEAAAABASgAAIgBACAIvgMBAAAAAcIDQAAAAAHDA0AAAAAB4AMBAAAAAewDQAAAAAG3BAEAAAABuAQBAAAAAbkEAQAAAAEBKAAAigEAMAEoAACKAQAwCQMAAP0JACC-AwEA0wYAIcIDQADWBgAhwwNAANYGACHgAwEA0wYAIewDQADWBgAhtwQBANMGACG4BAEA3wYAIbkEAQDfBgAhAgAAAAUAICgAAI0BACAIvgMBANMGACHCA0AA1gYAIcMDQADWBgAh4AMBANMGACHsA0AA1gYAIbcEAQDTBgAhuAQBAN8GACG5BAEA3wYAIQIAAAADACAoAACPAQAgAgAAAAMAICgAAI8BACADAAAABQAgLwAAiAEAIDAAAI0BACABAAAABQAgAQAAAAMAIAUNAAD6CQAgNQAA_AkAIDYAAPsJACC4BAAAzQYAILkEAADNBgAgC7sDAACMBgAwvAMAAJYBABC9AwAAjAYAML4DAQCwBQAhwgNAALMFACHDA0AAswUAIeADAQCwBQAh7ANAALMFACG3BAEAsAUAIbgEAQDCBQAhuQQBAMIFACEDAAAAAwAgAQAAlQEAMDQAAJYBACADAAAAAwAgAQAABAAwAgAABQAgAQAAAAkAIAEAAAAJACADAAAABwAgAQAACAAwAgAACQAgAwAAAAcAIAEAAAgAMAIAAAkAIAMAAAAHACABAAAIADACAAAJACAOAwAA-QkAIL4DAQAAAAHCA0AAAAABwwNAAAAAAeADAQAAAAGuBAEAAAABrwQBAAAAAbAEAQAAAAGxBAEAAAABsgQBAAAAAbMEQAAAAAG0BEAAAAABtQQBAAAAAbYEAQAAAAEBKAAAngEAIA2-AwEAAAABwgNAAAAAAcMDQAAAAAHgAwEAAAABrgQBAAAAAa8EAQAAAAGwBAEAAAABsQQBAAAAAbIEAQAAAAGzBEAAAAABtARAAAAAAbUEAQAAAAG2BAEAAAABASgAAKABADABKAAAoAEAMA4DAAD4CQAgvgMBANMGACHCA0AA1gYAIcMDQADWBgAh4AMBANMGACGuBAEA0wYAIa8EAQDTBgAhsAQBAN8GACGxBAEA3wYAIbIEAQDfBgAhswRAANcGACG0BEAA1wYAIbUEAQDfBgAhtgQBAN8GACECAAAACQAgKAAAowEAIA2-AwEA0wYAIcIDQADWBgAhwwNAANYGACHgAwEA0wYAIa4EAQDTBgAhrwQBANMGACGwBAEA3wYAIbEEAQDfBgAhsgQBAN8GACGzBEAA1wYAIbQEQADXBgAhtQQBAN8GACG2BAEA3wYAIQIAAAAHACAoAAClAQAgAgAAAAcAICgAAKUBACADAAAACQAgLwAAngEAIDAAAKMBACABAAAACQAgAQAAAAcAIAoNAAD1CQAgNQAA9wkAIDYAAPYJACCwBAAAzQYAILEEAADNBgAgsgQAAM0GACCzBAAAzQYAILQEAADNBgAgtQQAAM0GACC2BAAAzQYAIBC7AwAAiwYAMLwDAACsAQAQvQMAAIsGADC-AwEAsAUAIcIDQACzBQAhwwNAALMFACHgAwEAsAUAIa4EAQCwBQAhrwQBALAFACGwBAEAwgUAIbEEAQDCBQAhsgQBAMIFACGzBEAAtAUAIbQEQAC0BQAhtQQBAMIFACG2BAEAwgUAIQMAAAAHACABAACrAQAwNAAArAEAIAMAAAAHACABAAAIADACAAAJACAJuwMAAIoGADC8AwAAsgEAEL0DAACKBgAwvgMBAAAAAcIDQADKBQAhwwNAAMoFACHsA0AAygUAIZEEAQDGBQAhrQQBAMYFACEBAAAArwEAIAEAAACvAQAgCbsDAACKBgAwvAMAALIBABC9AwAAigYAML4DAQDGBQAhwgNAAMoFACHDA0AAygUAIewDQADKBQAhkQQBAMYFACGtBAEAxgUAIQADAAAAsgEAIAEAALMBADACAACvAQAgAwAAALIBACABAACzAQAwAgAArwEAIAMAAACyAQAgAQAAswEAMAIAAK8BACAGvgMBAAAAAcIDQAAAAAHDA0AAAAAB7ANAAAAAAZEEAQAAAAGtBAEAAAABASgAALcBACAGvgMBAAAAAcIDQAAAAAHDA0AAAAAB7ANAAAAAAZEEAQAAAAGtBAEAAAABASgAALkBADABKAAAuQEAMAa-AwEA0wYAIcIDQADWBgAhwwNAANYGACHsA0AA1gYAIZEEAQDTBgAhrQQBANMGACECAAAArwEAICgAALwBACAGvgMBANMGACHCA0AA1gYAIcMDQADWBgAh7ANAANYGACGRBAEA0wYAIa0EAQDTBgAhAgAAALIBACAoAAC-AQAgAgAAALIBACAoAAC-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-7AwAAhgYAMLwDAAD1AQAQvQMAAIYGADC-AwEAsAUAIcEDIACyBQAhwgNAALMFACHDA0AAswUAIcQDQAC0BQAh1wMBALAFACHYAwEAsAUAIdoDAQDCBQAhoQQBAMIFACGiBAEAwgUAIaMEAQDCBQAhpAQBAMIFACEDAAAAEwAgAQAA9AEAMDQAAPUBACADAAAAEwAgAQAAFQAwAgAAFgAgAQAAABoAIAEAAAAaACADAAAAGAAgAQAAGQAwAgAAGgAgAwAAABgAIAEAABkAMAIAABoAIAMAAAAYACABAAAZADACAAAaACAUCwAAnAkAIA4AAMAJACAPAACdCQAgFQAAngkAIBcAAJ8JACAYAACgCQAgvgMBAAAAAb8DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB1wMBAAAAAdgDAQAAAAHZAwEAAAAB8wMAAACeBAKcBAEAAAABngQBAAAAAZ8EIAAAAAGgBCAAAAABASgAAP0BACAOvgMBAAAAAb8DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB1wMBAAAAAdgDAQAAAAHZAwEAAAAB8wMAAACeBAKcBAEAAAABngQBAAAAAZ8EIAAAAAGgBCAAAAABASgAAP8BADABKAAA_wEAMAEAAAAjACAUCwAAmQgAIA4AAL8JACAPAACaCAAgFQAAmwgAIBcAAJwIACAYAACdCAAgvgMBANMGACG_AwEA0wYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh1wMBANMGACHYAwEA0wYAIdkDAQDfBgAh8wMAAJcIngQinAQBAN8GACGeBAEA3wYAIZ8EIADVBgAhoAQgANUGACECAAAAGgAgKAAAgwIAIA6-AwEA0wYAIb8DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHXAwEA0wYAIdgDAQDTBgAh2QMBAN8GACHzAwAAlwieBCKcBAEA3wYAIZ4EAQDfBgAhnwQgANUGACGgBCAA1QYAIQIAAAAYACAoAACFAgAgAgAAABgAICgAAIUCACABAAAAIwAgAwAAABoAIC8AAP0BACAwAACDAgAgAQAAABoAIAEAAAAYACAHDQAAvAkAIDUAAL4JACA2AAC9CQAgxAMAAM0GACDZAwAAzQYAIJwEAADNBgAgngQAAM0GACARuwMAAIIGADC8AwAAjQIAEL0DAACCBgAwvgMBALAFACG_AwEAsAUAIcEDIACyBQAhwgNAALMFACHDA0AAswUAIcQDQAC0BQAh1wMBALAFACHYAwEAsAUAIdkDAQDCBQAh8wMAAIMGngQinAQBAMIFACGeBAEAwgUAIZ8EIACyBQAhoAQgALIFACEDAAAAGAAgAQAAjAIAMDQAAI0CACADAAAAGAAgAQAAGQAwAgAAGgAgAQAAACkAIAEAAAApACADAAAAJwAgAQAAKAAwAgAAKQAgAwAAACcAIAEAACgAMAIAACkAIAMAAAAnACABAAAoADACAAApACAQEAAAuwkAIBkAAJgJACAhAACZCQAgIgAAmgkAIL4DAQAAAAHAAwIAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAdUDAQAAAAH3AwEAAAABkgQQAAAAAZMEEAAAAAGUBAIAAAABlQSAAAAAAQEoAACVAgAgDL4DAQAAAAHAAwIAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAdUDAQAAAAH3AwEAAAABkgQQAAAAAZMEEAAAAAGUBAIAAAABlQSAAAAAAQEoAACXAgAwASgAAJcCADAQEAAAugkAIBkAAPcIACAhAAD4CAAgIgAA-QgAIL4DAQDTBgAhwAMCANQGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHEA0AA1wYAIdUDAQDTBgAh9wMBANMGACGSBBAAhgcAIZMEEACHBwAhlAQCANQGACGVBIAAAAABAgAAACkAICgAAJoCACAMvgMBANMGACHAAwIA1AYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh1QMBANMGACH3AwEA0wYAIZIEEACGBwAhkwQQAIcHACGUBAIA1AYAIZUEgAAAAAECAAAAJwAgKAAAnAIAIAIAAAAnACAoAACcAgAgAwAAACkAIC8AAJUCACAwAACaAgAgAQAAACkAIAEAAAAnACAHDQAAtQkAIDUAALgJACA2AAC3CQAgpwEAALYJACCoAQAAuQkAIMQDAADNBgAgkwQAAM0GACAPuwMAAP8FADC8AwAAowIAEL0DAAD_BQAwvgMBALAFACHAAwIAsQUAIcEDIACyBQAhwgNAALMFACHDA0AAswUAIcQDQAC0BQAh1QMBALAFACH3AwEAsAUAIZIEEADTBQAhkwQQANQFACGUBAIAsQUAIZUEAACABgAgAwAAACcAIAEAAKICADA0AACjAgAgAwAAACcAIAEAACgAMAIAACkAIAEAAABEACABAAAARAAgAwAAAEIAIAEAAEMAMAIAAEQAIAMAAABCACABAABDADACAABEACADAAAAQgAgAQAAQwAwAgAARAAgBRAAALQJACARAADXCAAgvgMBAAAAAdUDAQAAAAHXAwEAAAABASgAAKsCACADvgMBAAAAAdUDAQAAAAHXAwEAAAABASgAAK0CADABKAAArQIAMAUQAACzCQAgEQAAqQgAIL4DAQDTBgAh1QMBANMGACHXAwEA0wYAIQIAAABEACAoAACwAgAgA74DAQDTBgAh1QMBANMGACHXAwEA0wYAIQIAAABCACAoAACyAgAgAgAAAEIAICgAALICACADAAAARAAgLwAAqwIAIDAAALACACABAAAARAAgAQAAAEIAIAMNAACwCQAgNQAAsgkAIDYAALEJACAGuwMAAP4FADC8AwAAuQIAEL0DAAD-BQAwvgMBALAFACHVAwEAsAUAIdcDAQCwBQAhAwAAAEIAIAEAALgCADA0AAC5AgAgAwAAAEIAIAEAAEMAMAIAAEQAIAEAAAAyACABAAAAMgAgAwAAAC8AIAEAADEAMAIAADIAIAMAAAAvACABAAAxADACAAAyACADAAAALwAgAQAAMQAwAgAAMgAgBg8AANQIACASAACvCQAgFQAA1QgAIL4DAQAAAAGQBAEAAAABkQQBAAAAAQEoAADBAgAgA74DAQAAAAGQBAEAAAABkQQBAAAAAQEoAADDAgAwASgAAMMCADAGDwAAtQgAIBIAAK4JACAVAAC2CAAgvgMBANMGACGQBAEA0wYAIZEEAQDTBgAhAgAAADIAICgAAMYCACADvgMBANMGACGQBAEA0wYAIZEEAQDTBgAhAgAAAC8AICgAAMgCACACAAAALwAgKAAAyAIAIAMAAAAyACAvAADBAgAgMAAAxgIAIAEAAAAyACABAAAALwAgAw0AAKsJACA1AACtCQAgNgAArAkAIAa7AwAA_QUAMLwDAADPAgAQvQMAAP0FADC-AwEAsAUAIZAEAQCwBQAhkQQBALAFACEDAAAALwAgAQAAzgIAMDQAAM8CACADAAAALwAgAQAAMQAwAgAAMgAgAQAAADcAIAEAAAA3ACADAAAANQAgAQAANgAwAgAANwAgAwAAADUAIAEAADYAMAIAADcAIAMAAAA1ACABAAA2ADACAAA3ACAEEwAA0ggAIBQAAIQJACD1AwEAAAABjwQBAAAAAQEoAADXAgAgAvUDAQAAAAGPBAEAAAABASgAANkCADABKAAA2QIAMAQTAADQCAAgFAAAggkAIPUDAQDTBgAhjwQBANMGACECAAAANwAgKAAA3AIAIAL1AwEA0wYAIY8EAQDTBgAhAgAAADUAICgAAN4CACACAAAANQAgKAAA3gIAIAMAAAA3ACAvAADXAgAgMAAA3AIAIAEAAAA3ACABAAAANQAgAw0AAKgJACA1AACqCQAgNgAAqQkAIAW7AwAA_AUAMLwDAADlAgAQvQMAAPwFADD1AwEAsAUAIY8EAQCwBQAhAwAAADUAIAEAAOQCADA0AADlAgAgAwAAADUAIAEAADYAMAIAADcAIAEAAAAtACABAAAALQAgAwAAACsAIAEAACwAMAIAAC0AIAMAAAArACABAAAsADACAAAtACADAAAAKwAgAQAALAAwAgAALQAgDxAAAMQIACAUAADrCAAgvgMBAAAAAcADAgAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB0AMBAAAAAdEDAQAAAAHSAwEAAAAB0wMBAAAAAdQDAQAAAAHVAwEAAAABjwQBAAAAAQEoAADtAgAgDb4DAQAAAAHAAwIAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAdADAQAAAAHRAwEAAAAB0gMBAAAAAdMDAQAAAAHUAwEAAAAB1QMBAAAAAY8EAQAAAAEBKAAA7wIAMAEoAADvAgAwAQAAAC8AIA8QAADCCAAgFAAA6QgAIL4DAQDTBgAhwAMCANQGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHEA0AA1wYAIdADAQDTBgAh0QMBANMGACHSAwEA0wYAIdMDAQDTBgAh1AMBAN8GACHVAwEA0wYAIY8EAQDfBgAhAgAAAC0AICgAAPMCACANvgMBANMGACHAAwIA1AYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh0AMBANMGACHRAwEA0wYAIdIDAQDTBgAh0wMBANMGACHUAwEA3wYAIdUDAQDTBgAhjwQBAN8GACECAAAAKwAgKAAA9QIAIAIAAAArACAoAAD1AgAgAQAAAC8AIAMAAAAtACAvAADtAgAgMAAA8wIAIAEAAAAtACABAAAAKwAgCA0AAKMJACA1AACmCQAgNgAApQkAIKcBAACkCQAgqAEAAKcJACDEAwAAzQYAINQDAADNBgAgjwQAAM0GACAQuwMAAPsFADC8AwAA_QIAEL0DAAD7BQAwvgMBALAFACHAAwIAsQUAIcEDIACyBQAhwgNAALMFACHDA0AAswUAIcQDQAC0BQAh0AMBALAFACHRAwEAsAUAIdIDAQCwBQAh0wMBALAFACHUAwEAwgUAIdUDAQCwBQAhjwQBAMIFACEDAAAAKwAgAQAA_AIAMDQAAP0CACADAAAAKwAgAQAALAAwAgAALQAgEAoAAPoFACC7AwAA-QUAMLwDAAAjABC9AwAA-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-BwAgHwAAvwcAICAAAMAHACC-AwEAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAd8DAQAAAAHgAwEAAAAB8wMAAAD_AwL9AwEAAAAB_wMQAAAAAYAEEAAAAAGBBBAAAAABggQQAAAAAYMEEAAAAAGEBAEAAAABhQQBAAAAAYYEAQAAAAGHBAEAAAABiAQBAAAAAYkEAQAAAAEBKAAAywMAIBS-AwEAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAd8DAQAAAAHgAwEAAAAB8wMAAAD_AwL9AwEAAAAB_wMQAAAAAYAEEAAAAAGBBBAAAAABggQQAAAAAYMEEAAAAAGEBAEAAAABhQQBAAAAAYYEAQAAAAGHBAEAAAABiAQBAAAAAYkEAQAAAAEBKAAAzQMAMAEoAADNAwAwAQAAAF8AIBkDAACXBwAgHAAA6QcAIB4AAJgHACAfAACZBwAgIAAAmgcAIL4DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHfAwEA3wYAIeADAQDTBgAh8wMAAJUH_wMi_QMBANMGACH_AxAAhgcAIYAEEACGBwAhgQQQAIYHACGCBBAAhgcAIYMEEACGBwAhhAQBANMGACGFBAEA0wYAIYYEAQDTBgAhhwQBANMGACGIBAEA3wYAIYkEAQDTBgAhAgAAAFYAICgAANEDACAUvgMBANMGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHEA0AA1wYAId8DAQDfBgAh4AMBANMGACHzAwAAlQf_AyL9AwEA0wYAIf8DEACGBwAhgAQQAIYHACGBBBAAhgcAIYIEEACGBwAhgwQQAIYHACGEBAEA0wYAIYUEAQDTBgAhhgQBANMGACGHBAEA0wYAIYgEAQDfBgAhiQQBANMGACECAAAAVAAgKAAA0wMAIAIAAABUACAoAADTAwAgAQAAAF8AIAMAAABWACAvAADLAwAgMAAA0QMAIAEAAABWACABAAAAVAAgCA0AAOQHACA1AADnBwAgNgAA5gcAIKcBAADlBwAgqAEAAOgHACDEAwAAzQYAIN8DAADNBgAgiAQAAM0GACAXuwMAAO8FADC8AwAA2wMAEL0DAADvBQAwvgMBALAFACHBAyAAsgUAIcIDQACzBQAhwwNAALMFACHEA0AAtAUAId8DAQDCBQAh4AMBALAFACHzAwAA8AX_AyL9AwEAsAUAIf8DEADTBQAhgAQQANMFACGBBBAA0wUAIYIEEADTBQAhgwQQANMFACGEBAEAsAUAIYUEAQCwBQAhhgQBALAFACGHBAEAsAUAIYgEAQDCBQAhiQQBALAFACEDAAAAVAAgAQAA2gMAMDQAANsDACADAAAAVAAgAQAAVQAwAgAAVgAgCbsDAADuBQAwvAMAAOEDABC9AwAA7gUAML4DAQAAAAHCA0AAygUAIcMDQADKBQAh2wMgAMkFACH7AxAA4AUAIfwDEADgBQAhAQAAAN4DACABAAAA3gMAIAm7AwAA7gUAMLwDAADhAwAQvQMAAO4FADC-AwEAxgUAIcIDQADKBQAhwwNAAMoFACHbAyAAyQUAIfsDEADgBQAh_AMQAOAFACEAAwAAAOEDACABAADiAwAwAgAA3gMAIAMAAADhAwAgAQAA4gMAMAIAAN4DACADAAAA4QMAIAEAAOIDADACAADeAwAgBr4DAQAAAAHCA0AAAAABwwNAAAAAAdsDIAAAAAH7AxAAAAAB_AMQAAAAAQEoAADmAwAgBr4DAQAAAAHCA0AAAAABwwNAAAAAAdsDIAAAAAH7AxAAAAAB_AMQAAAAAQEoAADoAwAwASgAAOgDADAGvgMBANMGACHCA0AA1gYAIcMDQADWBgAh2wMgANUGACH7AxAAhgcAIfwDEACGBwAhAgAAAN4DACAoAADrAwAgBr4DAQDTBgAhwgNAANYGACHDA0AA1gYAIdsDIADVBgAh-wMQAIYHACH8AxAAhgcAIQIAAADhAwAgKAAA7QMAIAIAAADhAwAgKAAA7QMAIAMAAADeAwAgLwAA5gMAIDAAAOsDACABAAAA3gMAIAEAAADhAwAgBQ0AAN8HACA1AADiBwAgNgAA4QcAIKcBAADgBwAgqAEAAOMHACAJuwMAAO0FADC8AwAA9AMAEL0DAADtBQAwvgMBALAFACHCA0AAswUAIcMDQACzBQAh2wMgALIFACH7AxAA0wUAIfwDEADTBQAhAwAAAOEDACABAADzAwAwNAAA9AMAIAMAAADhAwAgAQAA4gMAMAIAAN4DACABAAAATQAgAQAAAE0AIAMAAABLACABAABMADACAABNACADAAAASwAgAQAATAAwAgAATQAgAwAAAEsAIAEAAEwAMAIAAE0AIA4TAAC2BwAgHQAA3gcAIL4DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB4QMBAAAAAfUDAQAAAAH2AwEAAAAB9wMBAAAAAfgDEAAAAAH5AwIAAAAB-gMQAAAAAQEoAAD8AwAgDL4DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB4QMBAAAAAfUDAQAAAAH2AwEAAAAB9wMBAAAAAfgDEAAAAAH5AwIAAAAB-gMQAAAAAQEoAAD-AwAwASgAAP4DADAOEwAAtAcAIB0AAN0HACC-AwEA0wYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh4QMBANMGACH1AwEA0wYAIfYDAQDTBgAh9wMBANMGACH4AxAAhgcAIfkDAgDUBgAh-gMQAIYHACECAAAATQAgKAAAgQQAIAy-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_BgAgvgMBAAAAAcIDQAAAAAHfAwEAAAAB4AMBAAAAAeEDAQAAAAEBKAAAwAQAIAW-AwEAAAABwgNAAAAAAd8DAQAAAAHgAwEAAAAB4QMBAAAAAQEoAADCBAAwASgAAMIEADAHHAAA_AYAIB0AAP0GACC-AwEA0wYAIcIDQADWBgAh3wMBANMGACHgAwEA0wYAIeEDAQDTBgAhAgAAAFIAICgAAMUEACAFvgMBANMGACHCA0AA1gYAId8DAQDTBgAh4AMBANMGACHhAwEA0wYAIQIAAABPACAoAADHBAAgAgAAAE8AICgAAMcEACADAAAAUgAgLwAAwAQAIDAAAMUEACABAAAAUgAgAQAAAE8AIAMNAAD5BgAgNQAA-wYAIDYAAPoGACAIuwMAANAFADC8AwAAzgQAEL0DAADQBQAwvgMBALAFACHCA0AAswUAId8DAQCwBQAh4AMBALAFACHhAwEAsAUAIQMAAABPACABAADNBAAwNAAAzgQAIAMAAABPACABAABRADACAABSACAMCgAAzwUAILsDAADOBQAwvAMAANQEABC9AwAAzgUAML4DAQAAAAHCA0AAygUAIcMDQADKBQAh1wMBAMYFACHYAwEAAAAB2QMBAMgFACHaAwEAyAUAIdsDIADJBQAhAQAAANEEACABAAAA0QQAIAwKAADPBQAguwMAAM4FADC8AwAA1AQAEL0DAADOBQAwvgMBAMYFACHCA0AAygUAIcMDQADKBQAh1wMBAMYFACHYAwEAxgUAIdkDAQDIBQAh2gMBAMgFACHbAyAAyQUAIQMKAAD4BgAg2QMAAM0GACDaAwAAzQYAIAMAAADUBAAgAQAA1QQAMAIAANEEACADAAAA1AQAIAEAANUEADACAADRBAAgAwAAANQEACABAADVBAAwAgAA0QQAIAkKAAD3BgAgvgMBAAAAAcIDQAAAAAHDA0AAAAAB1wMBAAAAAdgDAQAAAAHZAwEAAAAB2gMBAAAAAdsDIAAAAAEBKAAA2QQAIAi-AwEAAAABwgNAAAAAAcMDQAAAAAHXAwEAAAAB2AMBAAAAAdkDAQAAAAHaAwEAAAAB2wMgAAAAAQEoAADbBAAwASgAANsEADAJCgAA6gYAIL4DAQDTBgAhwgNAANYGACHDA0AA1gYAIdcDAQDTBgAh2AMBANMGACHZAwEA3wYAIdoDAQDfBgAh2wMgANUGACECAAAA0QQAICgAAN4EACAIvgMBANMGACHCA0AA1gYAIcMDQADWBgAh1wMBANMGACHYAwEA0wYAIdkDAQDfBgAh2gMBAN8GACHbAyAA1QYAIQIAAADUBAAgKAAA4AQAIAIAAADUBAAgKAAA4AQAIAMAAADRBAAgLwAA2QQAIDAAAN4EACABAAAA0QQAIAEAAADUBAAgBQ0AAOcGACA1AADpBgAgNgAA6AYAINkDAADNBgAg2gMAAM0GACALuwMAAM0FADC8AwAA5wQAEL0DAADNBQAwvgMBALAFACHCA0AAswUAIcMDQACzBQAh1wMBALAFACHYAwEAsAUAIdkDAQDCBQAh2gMBAMIFACHbAyAAsgUAIQMAAADUBAAgAQAA5gQAMDQAAOcEACADAAAA1AQAIAEAANUEADACAADRBAAgAQAAAD4AIAEAAAA-ACADAAAAPAAgAQAAPQAwAgAAPgAgAwAAADwAIAEAAD0AMAIAAD4AIAMAAAA8ACABAAA9ADACAAA-ACAFEAAA5QYAIBYAAOYGACDCA0AAAAAB1QMBAAAAAdYDAQAAAAEBKAAA7wQAIAPCA0AAAAAB1QMBAAAAAdYDAQAAAAEBKAAA8QQAMAEoAADxBAAwBRAAAOMGACAWAADkBgAgwgNAANYGACHVAwEA0wYAIdYDAQDTBgAhAgAAAD4AICgAAPQEACADwgNAANYGACHVAwEA0wYAIdYDAQDTBgAhAgAAADwAICgAAPYEACACAAAAPAAgKAAA9gQAIAMAAAA-ACAvAADvBAAgMAAA9AQAIAEAAAA-ACABAAAAPAAgAw0AAOAGACA1AADiBgAgNgAA4QYAIAa7AwAAzAUAMLwDAAD9BAAQvQMAAMwFADDCA0AAswUAIdUDAQCwBQAh1gMBALAFACEDAAAAPAAgAQAA_AQAMDQAAP0EACADAAAAPAAgAQAAPQAwAgAAPgAgDrsDAADFBQAwvAMAAIMFABC9AwAAxQUAML4DAQAAAAHAAwIAxwUAIcEDIADJBQAhwgNAAMoFACHDA0AAygUAIcQDQADLBQAh0AMBAMYFACHRAwEAxgUAIdIDAQDGBQAh0wMBAMYFACHUAwEAyAUAIQEAAACABQAgAQAAAIAFACAOuwMAAMUFADC8AwAAgwUAEL0DAADFBQAwvgMBAMYFACHAAwIAxwUAIcEDIADJBQAhwgNAAMoFACHDA0AAygUAIcQDQADLBQAh0AMBAMYFACHRAwEAxgUAIdIDAQDGBQAh0wMBAMYFACHUAwEAyAUAIQLEAwAAzQYAINQDAADNBgAgAwAAAIMFACABAACEBQAwAgAAgAUAIAMAAACDBQAgAQAAhAUAMAIAAIAFACADAAAAgwUAIAEAAIQFADACAACABQAgC74DAQAAAAHAAwIAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAdADAQAAAAHRAwEAAAAB0gMBAAAAAdMDAQAAAAHUAwEAAAABASgAAIgFACALvgMBAAAAAcADAgAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB0AMBAAAAAdEDAQAAAAHSAwEAAAAB0wMBAAAAAdQDAQAAAAEBKAAAigUAMAEoAACKBQAwC74DAQDTBgAhwAMCANQGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHEA0AA1wYAIdADAQDTBgAh0QMBANMGACHSAwEA0wYAIdMDAQDTBgAh1AMBAN8GACECAAAAgAUAICgAAI0FACALvgMBANMGACHAAwIA1AYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh0AMBANMGACHRAwEA0wYAIdIDAQDTBgAh0wMBANMGACHUAwEA3wYAIQIAAACDBQAgKAAAjwUAIAIAAACDBQAgKAAAjwUAIAMAAACABQAgLwAAiAUAIDAAAI0FACABAAAAgAUAIAEAAACDBQAgBw0AANoGACA1AADdBgAgNgAA3AYAIKcBAADbBgAgqAEAAN4GACDEAwAAzQYAINQDAADNBgAgDrsDAADBBQAwvAMAAJYFABC9AwAAwQUAML4DAQCwBQAhwAMCALEFACHBAyAAsgUAIcIDQACzBQAhwwNAALMFACHEA0AAtAUAIdADAQCwBQAh0QMBALAFACHSAwEAsAUAIdMDAQCwBQAh1AMBAMIFACEDAAAAgwUAIAEAAJUFADA0AACWBQAgAwAAAIMFACABAACEBQAwAgAAgAUAIAEAAAAeACABAAAAHgAgAwAAABwAIAEAAB0AMAIAAB4AIAMAAAAcACABAAAdADACAAAeACADAAAAHAAgAQAAHQAwAgAAHgAgCAsAANkGACC-AwEAAAABvwMBAAAAAcADAgAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAABASgAAJ4FACAHvgMBAAAAAb8DAQAAAAHAAwIAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAQEoAACgBQAwASgAAKAFADAICwAA2AYAIL4DAQDTBgAhvwMBANMGACHAAwIA1AYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAhAgAAAB4AICgAAKMFACAHvgMBANMGACG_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_AMQAOAFACEXuwMAAO8FADC8AwAA2wMAEL0DAADvBQAwvgMBALAFACHBAyAAsgUAIcIDQACzBQAhwwNAALMFACHEA0AAtAUAId8DAQDCBQAh4AMBALAFACHzAwAA8AX_AyL9AwEAsAUAIf8DEADTBQAhgAQQANMFACGBBBAA0wUAIYIEEADTBQAhgwQQANMFACGEBAEAsAUAIYUEAQCwBQAhhgQBALAFACGHBAEAsAUAIYgEAQDCBQAhiQQBALAFACEHDQAAuQUAIDUAAPIFACA2AADyBQAgxQMAAAD_AwLGAwAAAP8DCMcDAAAA_wMIzAMAAPEF_wMiBw0AALkFACA1AADyBQAgNgAA8gUAIMUDAAAA_wMCxgMAAAD_AwjHAwAAAP8DCMwDAADxBf8DIgTFAwAAAP8DAsYDAAAA_wMIxwMAAAD_AwjMAwAA8gX_AyILuwMAAPMFADC8AwAAwwMAEL0DAADzBQAwvgMBALAFACHBAyAAsgUAIcIDQACzBQAhwwNAALMFACHEA0AAtAUAIfUDAQCwBQAh-QMCALEFACGKBAEAsAUAIQm7AwAA9AUAMLwDAACtAwAQvQMAAPQFADC-AwEAsAUAIcEDIACyBQAhwgNAALMFACHDA0AAswUAIcQDQAC0BQAh4AMBALAFACELAwAA9gUAIB8AAPcFACC7AwAA9QUAMLwDAAANABC9AwAA9QUAML4DAQDGBQAhwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACHgAwEAxgUAIRYEAACXBgAgBQAAmAYAIAYAAJkGACAHAACaBgAgGwAA5AUAILsDAACUBgAwvAMAAG0AEL0DAACUBgAwvgMBAMYFACHBAyAAyQUAIcIDQADKBQAhwwNAAMoFACHEA0AAywUAIdcDAQDGBQAh8wMAAJYGwAQiugQBAMYFACG7BCAAyQUAIbwEAQDIBQAhvgQAAJUGvgQiwAQgAMkFACHHBAAAbQAgyAQAAG0AIAPcAwAADwAg3QMAAA8AIN4DAAAPACAPuwMAAPgFADC8AwAAlQMAEL0DAAD4BQAwvgMBALAFACHBAyAAsgUAIcIDQACzBQAhwwNAALMFACHEA0AAtAUAIdcDAQCwBQAh2AMBALAFACHZAwEAwgUAIYsEAQDCBQAhjAQBAMIFACGNBAEAwgUAIY4EAQDCBQAhEAoAAPoFACC7AwAA-QUAMLwDAAAjABC9AwAA-QUAML4DAQDGBQAhwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACHXAwEAxgUAIdgDAQDGBQAh2QMBAMgFACGLBAEAyAUAIYwEAQDIBQAhjQQBAMgFACGOBAEAyAUAIQPcAwAAGAAg3QMAABgAIN4DAAAYACAQuwMAAPsFADC8AwAA_QIAEL0DAAD7BQAwvgMBALAFACHAAwIAsQUAIcEDIACyBQAhwgNAALMFACHDA0AAswUAIcQDQAC0BQAh0AMBALAFACHRAwEAsAUAIdIDAQCwBQAh0wMBALAFACHUAwEAwgUAIdUDAQCwBQAhjwQBAMIFACEFuwMAAPwFADC8AwAA5QIAEL0DAAD8BQAw9QMBALAFACGPBAEAsAUAIQa7AwAA_QUAMLwDAADPAgAQvQMAAP0FADC-AwEAsAUAIZAEAQCwBQAhkQQBALAFACEGuwMAAP4FADC8AwAAuQIAEL0DAAD-BQAwvgMBALAFACHVAwEAsAUAIdcDAQCwBQAhD7sDAAD_BQAwvAMAAKMCABC9AwAA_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-BAjMAwAAkwa-BCIUBAAAlwYAIAUAAJgGACAGAACZBgAgBwAAmgYAIBsAAOQFACC7AwAAlAYAMLwDAABtABC9AwAAlAYAML4DAQDGBQAhwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACHXAwEAxgUAIfMDAACWBsAEIroEAQDGBQAhuwQgAMkFACG8BAEAyAUAIb4EAACVBr4EIsAEIADJBQAhBMUDAAAAvgQCxgMAAAC-BAjHAwAAAL4ECMwDAACTBr4EIgTFAwAAAMAEAsYDAAAAwAQIxwMAAADABAjMAwAAkQbABCID3AMAAAMAIN0DAAADACDeAwAAAwAgA9wDAAAHACDdAwAABwAg3gMAAAcAIBMDAAD2BQAguwMAAIgGADC8AwAACwAQvQMAAIgGADC-AwEAxgUAIcIDQADKBQAhwwNAAMoFACHEA0AAywUAIeADAQDGBQAhpQQBAMYFACGmBAEAxgUAIacEAQDGBQAhqAQBAMgFACGpBAEAxgUAIaoEAQDGBQAhqwQBAMYFACGsBAEAxgUAIccEAAALACDIBAAACwAgDQMAAPYFACAfAAD3BQAguwMAAPUFADC8AwAADQAQvQMAAPUFADC-AwEAxgUAIcEDIADJBQAhwgNAAMoFACHDA0AAygUAIcQDQADLBQAh4AMBAMYFACHHBAAADQAgyAQAAA0AIA8dAACeBgAguwMAAJsGADC8AwAAWwAQvQMAAJsGADC-AwEAxgUAIcEDIADJBQAhwgNAAMoFACHDA0AAygUAIeEDAQDGBQAh7gMAAJwG7gMi7wMBAMgFACHwAwEAyAUAIfEDEADgBQAh8wMAAJ0G8wMi9ANAAMsFACEExQMAAADuAwLGAwAAAO4DCMcDAAAA7gMIzAMAAOsF7gMiBMUDAAAA8wMCxgMAAADzAwjHAwAAAPMDCMwDAADpBfMDIh4DAAD2BQAgHAAApAYAIB4AAKEGACAfAACiBgAgIAAAowYAILsDAACfBgAwvAMAAFQAEL0DAACfBgAwvgMBAMYFACHBAyAAyQUAIcIDQADKBQAhwwNAAMoFACHEA0AAywUAId8DAQDIBQAh4AMBAMYFACHzAwAAoAb_AyL9AwEAxgUAIf8DEADgBQAhgAQQAOAFACGBBBAA4AUAIYIEEADgBQAhgwQQAOAFACGEBAEAxgUAIYUEAQDGBQAhhgQBAMYFACGHBAEAxgUAIYgEAQDIBQAhiQQBAMYFACHHBAAAVAAgyAQAAFQAIBwDAAD2BQAgHAAApAYAIB4AAKEGACAfAACiBgAgIAAAowYAILsDAACfBgAwvAMAAFQAEL0DAACfBgAwvgMBAMYFACHBAyAAyQUAIcIDQADKBQAhwwNAAMoFACHEA0AAywUAId8DAQDIBQAh4AMBAMYFACHzAwAAoAb_AyL9AwEAxgUAIf8DEADgBQAhgAQQAOAFACGBBBAA4AUAIYIEEADgBQAhgwQQAOAFACGEBAEAxgUAIYUEAQDGBQAhhgQBAMYFACGHBAEAxgUAIYgEAQDIBQAhiQQBAMYFACEExQMAAAD_AwLGAwAAAP8DCMcDAAAA_wMIzAMAAPIF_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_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_AwL9AwEAAAAB_wMQAAAAAYAEEAAAAAGBBBAAAAABggQQAAAAAYMEEAAAAAGEBAEAAAABhQQBAAAAAYYEAQAAAAGHBAEAAAABiAQBAAAAAYkEAQAAAAECAAAAVgAgLwAAvAcAIAMAAABWACAvAAC8BwAgMAAAlgcAIAEoAADOCwAwHAMAAPYFACAcAACkBgAgHgAAoQYAIB8AAKIGACAgAACjBgAguwMAAJ8GADC8AwAAVAAQvQMAAJ8GADC-AwEAAAABwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACHfAwEAyAUAIeADAQDGBQAh8wMAAKAG_wMi_QMBAAAAAf8DEADgBQAhgAQQAOAFACGBBBAA4AUAIYIEEADgBQAhgwQQAOAFACGEBAEAxgUAIYUEAQDGBQAhhgQBAMYFACGHBAEAxgUAIYgEAQDIBQAhiQQBAMYFACECAAAAVgAgKAAAlgcAIAIAAACTBwAgKAAAlAcAIBe7AwAAkgcAMLwDAACTBwAQvQMAAJIHADC-AwEAxgUAIcEDIADJBQAhwgNAAMoFACHDA0AAygUAIcQDQADLBQAh3wMBAMgFACHgAwEAxgUAIfMDAACgBv8DIv0DAQDGBQAh_wMQAOAFACGABBAA4AUAIYEEEADgBQAhggQQAOAFACGDBBAA4AUAIYQEAQDGBQAhhQQBAMYFACGGBAEAxgUAIYcEAQDGBQAhiAQBAMgFACGJBAEAxgUAIRe7AwAAkgcAMLwDAACTBwAQvQMAAJIHADC-AwEAxgUAIcEDIADJBQAhwgNAAMoFACHDA0AAygUAIcQDQADLBQAh3wMBAMgFACHgAwEAxgUAIfMDAACgBv8DIv0DAQDGBQAh_wMQAOAFACGABBAA4AUAIYEEEADgBQAhggQQAOAFACGDBBAA4AUAIYQEAQDGBQAhhQQBAMYFACGGBAEAxgUAIYcEAQDGBQAhiAQBAMgFACGJBAEAxgUAIRO-AwEA0wYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh4AMBANMGACHzAwAAlQf_AyL9AwEA0wYAIf8DEACGBwAhgAQQAIYHACGBBBAAhgcAIYIEEACGBwAhgwQQAIYHACGEBAEA0wYAIYUEAQDTBgAhhgQBANMGACGHBAEA0wYAIYgEAQDfBgAhiQQBANMGACEBzAQAAAD_AwIXAwAAlwcAIB4AAJgHACAfAACZBwAgIAAAmgcAIL4DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHgAwEA0wYAIfMDAACVB_8DIv0DAQDTBgAh_wMQAIYHACGABBAAhgcAIYEEEACGBwAhggQQAIYHACGDBBAAhgcAIYQEAQDTBgAhhQQBANMGACGGBAEA0wYAIYcEAQDTBgAhiAQBAN8GACGJBAEA0wYAIQUvAADCCwAgMAAAzAsAIMkEAADDCwAgygQAAMsLACDPBAAAAQAgBy8AALcHACAwAAC6BwAgyQQAALgHACDKBAAAuQcAIM0EAABPACDOBAAATwAgzwQAAFIAIAsvAACpBwAwMAAArgcAMMkEAACqBwAwygQAAKsHADDLBAAArAcAIMwEAACtBwAwzQQAAK0HADDOBAAArQcAMM8EAACtBwAw0AQAAK8HADDRBAAAsAcAMAsvAACbBwAwMAAAoAcAMMkEAACcBwAwygQAAJ0HADDLBAAAngcAIMwEAACfBwAwzQQAAJ8HADDOBAAAnwcAMM8EAACfBwAw0AQAAKEHADDRBAAAogcAMAq-AwEAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAAB7gMAAADuAwLvAwEAAAAB8AMBAAAAAfEDEAAAAAHzAwAAAPMDAvQDQAAAAAECAAAAXQAgLwAAqAcAIAMAAABdACAvAACoBwAgMAAApwcAIAEoAADKCwAwDx0AAJ4GACC7AwAAmwYAMLwDAABbABC9AwAAmwYAML4DAQAAAAHBAyAAyQUAIcIDQADKBQAhwwNAAMoFACHhAwEAxgUAIe4DAACcBu4DIu8DAQDIBQAh8AMBAAAAAfEDEADgBQAh8wMAAJ0G8wMi9ANAAMsFACECAAAAXQAgKAAApwcAIAIAAACjBwAgKAAApAcAIA67AwAAogcAMLwDAACjBwAQvQMAAKIHADC-AwEAxgUAIcEDIADJBQAhwgNAAMoFACHDA0AAygUAIeEDAQDGBQAh7gMAAJwG7gMi7wMBAMgFACHwAwEAyAUAIfEDEADgBQAh8wMAAJ0G8wMi9ANAAMsFACEOuwMAAKIHADC8AwAAowcAEL0DAACiBwAwvgMBAMYFACHBAyAAyQUAIcIDQADKBQAhwwNAAMoFACHhAwEAxgUAIe4DAACcBu4DIu8DAQDIBQAh8AMBAMgFACHxAxAA4AUAIfMDAACdBvMDIvQDQADLBQAhCr4DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAh7gMAAKUH7gMi7wMBAN8GACHwAwEA3wYAIfEDEACGBwAh8wMAAKYH8wMi9ANAANcGACEBzAQAAADuAwIBzAQAAADzAwIKvgMBANMGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHuAwAApQfuAyLvAwEA3wYAIfADAQDfBgAh8QMQAIYHACHzAwAApgfzAyL0A0AA1wYAIQq-AwEAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAAB7gMAAADuAwLvAwEAAAAB8AMBAAAAAfEDEAAAAAHzAwAAAPMDAvQDQAAAAAEMEwAAtgcAIL4DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB9QMBAAAAAfYDAQAAAAH3AwEAAAAB-AMQAAAAAfkDAgAAAAH6AxAAAAABAgAAAE0AIC8AALUHACADAAAATQAgLwAAtQcAIDAAALMHACABKAAAyQsAMBETAACoBgAgHQAAngYAILsDAACnBgAwvAMAAEsAEL0DAACnBgAwvgMBAAAAAcEDIADJBQAhwgNAAMoFACHDA0AAygUAIcQDQADLBQAh4QMBAMYFACH1AwEAxgUAIfYDAQDGBQAh9wMBAMYFACH4AxAA4AUAIfkDAgDHBQAh-gMQAOAFACECAAAATQAgKAAAswcAIAIAAACxBwAgKAAAsgcAIA-7AwAAsAcAMLwDAACxBwAQvQMAALAHADC-AwEAxgUAIcEDIADJBQAhwgNAAMoFACHDA0AAygUAIcQDQADLBQAh4QMBAMYFACH1AwEAxgUAIfYDAQDGBQAh9wMBAMYFACH4AxAA4AUAIfkDAgDHBQAh-gMQAOAFACEPuwMAALAHADC8AwAAsQcAEL0DAACwBwAwvgMBAMYFACHBAyAAyQUAIcIDQADKBQAhwwNAAMoFACHEA0AAywUAIeEDAQDGBQAh9QMBAMYFACH2AwEAxgUAIfcDAQDGBQAh-AMQAOAFACH5AwIAxwUAIfoDEADgBQAhC74DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACH1AwEA0wYAIfYDAQDTBgAh9wMBANMGACH4AxAAhgcAIfkDAgDUBgAh-gMQAIYHACEMEwAAtAcAIL4DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACH1AwEA0wYAIfYDAQDTBgAh9wMBANMGACH4AxAAhgcAIfkDAgDUBgAh-gMQAIYHACEFLwAAxAsAIDAAAMcLACDJBAAAxQsAIMoEAADGCwAgzwQAACkAIAwTAAC2BwAgvgMBAAAAAcEDIAAAAAHCA0AAAAABwwNAAAAAAcQDQAAAAAH1AwEAAAAB9gMBAAAAAfcDAQAAAAH4AxAAAAAB-QMCAAAAAfoDEAAAAAEDLwAAxAsAIMkEAADFCwAgzwQAACkAIAUcAAD-BgAgvgMBAAAAAcIDQAAAAAHfAwEAAAAB4AMBAAAAAQIAAABSACAvAAC3BwAgAwAAAE8AIC8AALcHACAwAAC7BwAgBwAAAE8AIBwAAPwGACAoAAC7BwAgvgMBANMGACHCA0AA1gYAId8DAQDTBgAh4AMBANMGACEFHAAA_AYAIL4DAQDTBgAhwgNAANYGACHfAwEA0wYAIeADAQDTBgAhFwMAAL0HACAeAAC-BwAgHwAAvwcAICAAAMAHACC-AwEAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAeADAQAAAAHzAwAAAP8DAv0DAQAAAAH_AxAAAAABgAQQAAAAAYEEEAAAAAGCBBAAAAABgwQQAAAAAYQEAQAAAAGFBAEAAAABhgQBAAAAAYcEAQAAAAGIBAEAAAABiQQBAAAAAQMvAADCCwAgyQQAAMMLACDPBAAAAQAgAy8AALcHACDJBAAAuAcAIM8EAABSACAELwAAqQcAMMkEAACqBwAwywQAAKwHACDPBAAArQcAMAQvAACbBwAwyQQAAJwHADDLBAAAngcAIM8EAACfBwAwBR0AAP8GACC-AwEAAAABwgNAAAAAAeADAQAAAAHhAwEAAAABAgAAAFIAIC8AAMwHACADAAAAUgAgLwAAzAcAIDAAAMsHACABKAAAwQsAMAocAACmBgAgHQAAngYAILsDAAClBgAwvAMAAE8AEL0DAAClBgAwvgMBAAAAAcIDQADKBQAh3wMBAMYFACHgAwEAxgUAIeEDAQAAAAECAAAAUgAgKAAAywcAIAIAAADJBwAgKAAAygcAIAi7AwAAyAcAMLwDAADJBwAQvQMAAMgHADC-AwEAxgUAIcIDQADKBQAh3wMBAMYFACHgAwEAxgUAIeEDAQDGBQAhCLsDAADIBwAwvAMAAMkHABC9AwAAyAcAML4DAQDGBQAhwgNAAMoFACHfAwEAxgUAIeADAQDGBQAh4QMBAMYFACEEvgMBANMGACHCA0AA1gYAIeADAQDTBgAh4QMBANMGACEFHQAA_QYAIL4DAQDTBgAhwgNAANYGACHgAwEA0wYAIeEDAQDTBgAhBR0AAP8GACC-AwEAAAABwgNAAAAAAeADAQAAAAHhAwEAAAABBC8AAMEHADDJBAAAwgcAMMsEAADEBwAgzwQAAMUHADAELwAAiwcAMMkEAACMBwAwywQAAI4HACDPBAAAjwcAMAAAAAAAAAAFLwAAvAsAIDAAAL8LACDJBAAAvQsAIMoEAAC-CwAgzwQAAFYAIAMvAAC8CwAgyQQAAL0LACDPBAAAVgAgAAAAAAAFLwAAtwsAIDAAALoLACDJBAAAuAsAIMoEAAC5CwAgzwQAAFYAIAMvAAC3CwAgyQQAALgLACDPBAAAVgAgAAAAAAAAAAAAAAcvAACyCwAgMAAAtQsAIMkEAACzCwAgygQAALQLACDNBAAAXwAgzgQAAF8AIM8EAACjBAAgAy8AALILACDJBAAAswsAIM8EAACjBAAgAAAAAAAFLwAAqgsAIDAAALALACDJBAAAqwsAIMoEAACvCwAgzwQAAJgDACAFLwAAqAsAIDAAAK0LACDJBAAAqQsAIMoEAACsCwAgzwQAACkAIAMvAACqCwAgyQQAAKsLACDPBAAAmAMAIAMvAACoCwAgyQQAAKkLACDPBAAAKQAgAAAABS8AAKILACAwAACmCwAgyQQAAKMLACDKBAAApQsAIM8EAAABACALLwAA-QcAMDAAAP4HADDJBAAA-gcAMMoEAAD7BwAwywQAAPwHACDMBAAA_QcAMM0EAAD9BwAwzgQAAP0HADDPBAAA_QcAMNAEAAD_BwAw0QQAAIAIADAIEwAA8wcAIL4DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB9QMBAAAAAfkDAgAAAAECAAAAEQAgLwAAhAgAIAMAAAARACAvAACECAAgMAAAgwgAIAEoAACkCwAwDgcAAMoGACATAACoBgAguwMAAMkGADC8AwAADwAQvQMAAMkGADC-AwEAAAABwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACH1AwEAxgUAIfkDAgDHBQAhigQBAMYFACHGBAAAyAYAIAIAAAARACAoAACDCAAgAgAAAIEIACAoAACCCAAgC7sDAACACAAwvAMAAIEIABC9AwAAgAgAML4DAQDGBQAhwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACH1AwEAxgUAIfkDAgDHBQAhigQBAMYFACELuwMAAIAIADC8AwAAgQgAEL0DAACACAAwvgMBAMYFACHBAyAAyQUAIcIDQADKBQAhwwNAAMoFACHEA0AAywUAIfUDAQDGBQAh-QMCAMcFACGKBAEAxgUAIQe-AwEA0wYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh9QMBANMGACH5AwIA1AYAIQgTAADxBwAgvgMBANMGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHEA0AA1wYAIfUDAQDTBgAh-QMCANQGACEIEwAA8wcAIL4DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB9QMBAAAAAfkDAgAAAAEDLwAAogsAIMkEAACjCwAgzwQAAAEAIAQvAAD5BwAwyQQAAPoHADDLBAAA_AcAIM8EAAD9BwAwBwQAALkKACAFAAC6CgAgBgAAuwoAIAcAALwKACAbAADQBwAgxAMAAM0GACC8BAAAzQYAIAAAAAALLwAAjQgAMDAAAJIIADDJBAAAjggAMMoEAACPCAAwywQAAJAIACDMBAAAkQgAMM0EAACRCAAwzgQAAJEIADDPBAAAkQgAMNAEAACTCAAw0QQAAJQIADASCwAAnAkAIA8AAJ0JACAVAACeCQAgFwAAnwkAIBgAAKAJACC-AwEAAAABvwMBAAAAAcEDIAAAAAHCA0AAAAABwwNAAAAAAcQDQAAAAAHXAwEAAAAB2AMBAAAAAdkDAQAAAAHzAwAAAJ4EAp4EAQAAAAGfBCAAAAABoAQgAAAAAQIAAAAaACAvAACbCQAgAwAAABoAIC8AAJsJACAwAACYCAAgASgAAKELADAXCwAAvgYAIA4AAMEGACAPAADCBgAgFQAAtwYAIBcAAM8FACAYAADDBgAguwMAAL8GADC8AwAAGAAQvQMAAL8GADC-AwEAAAABvwMBAMYFACHBAyAAyQUAIcIDQADKBQAhwwNAAMoFACHEA0AAywUAIdcDAQDGBQAh2AMBAAAAAdkDAQDIBQAh8wMAAMAGngQinAQBAMgFACGeBAEAyAUAIZ8EIADJBQAhoAQgAMkFACECAAAAGgAgKAAAmAgAIAIAAACVCAAgKAAAlggAIBG7AwAAlAgAMLwDAACVCAAQvQMAAJQIADC-AwEAxgUAIb8DAQDGBQAhwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACHXAwEAxgUAIdgDAQDGBQAh2QMBAMgFACHzAwAAwAaeBCKcBAEAyAUAIZ4EAQDIBQAhnwQgAMkFACGgBCAAyQUAIRG7AwAAlAgAMLwDAACVCAAQvQMAAJQIADC-AwEAxgUAIb8DAQDGBQAhwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACHXAwEAxgUAIdgDAQDGBQAh2QMBAMgFACHzAwAAwAaeBCKcBAEAyAUAIZ4EAQDIBQAhnwQgAMkFACGgBCAAyQUAIQ2-AwEA0wYAIb8DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHXAwEA0wYAIdgDAQDTBgAh2QMBAN8GACHzAwAAlwieBCKeBAEA3wYAIZ8EIADVBgAhoAQgANUGACEBzAQAAACeBAISCwAAmQgAIA8AAJoIACAVAACbCAAgFwAAnAgAIBgAAJ0IACC-AwEA0wYAIb8DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHXAwEA0wYAIdgDAQDTBgAh2QMBAN8GACHzAwAAlwieBCKeBAEA3wYAIZ8EIADVBgAhoAQgANUGACEFLwAA_goAIDAAAJ8LACDJBAAA_woAIMoEAACeCwAgzwQAABYAIAsvAADsCAAwMAAA8QgAMMkEAADtCAAwygQAAO4IADDLBAAA7wgAIMwEAADwCAAwzQQAAPAIADDOBAAA8AgAMM8EAADwCAAw0AQAAPIIADDRBAAA8wgAMAsvAADhCAAwMAAA5QgAMMkEAADiCAAwygQAAOMIADDLBAAA5AgAIMwEAAC7CAAwzQQAALsIADDOBAAAuwgAMM8EAAC7CAAw0AQAAOYIADDRBAAAvggAMAsvAADYCAAwMAAA3AgAMMkEAADZCAAwygQAANoIADDLBAAA2wgAIMwEAADvBgAwzQQAAO8GADDOBAAA7wYAMM8EAADvBgAw0AQAAN0IADDRBAAA8gYAMAsvAACeCAAwMAAAowgAMMkEAACfCAAwygQAAKAIADDLBAAAoQgAIMwEAACiCAAwzQQAAKIIADDOBAAAoggAMM8EAACiCAAw0AQAAKQIADDRBAAApQgAMAMRAADXCAAgvgMBAAAAAdcDAQAAAAECAAAARAAgLwAA1ggAIAMAAABEACAvAADWCAAgMAAAqAgAIAEoAACdCwAwCRAAAKsGACARAACsBgAguwMAAKoGADC8AwAAQgAQvQMAAKoGADC-AwEAAAAB1QMBAMYFACHXAwEAxgUAIcEEAACpBgAgAgAAAEQAICgAAKgIACACAAAApggAICgAAKcIACAGuwMAAKUIADC8AwAApggAEL0DAAClCAAwvgMBAMYFACHVAwEAxgUAIdcDAQDGBQAhBrsDAAClCAAwvAMAAKYIABC9AwAApQgAML4DAQDGBQAh1QMBAMYFACHXAwEAxgUAIQK-AwEA0wYAIdcDAQDTBgAhAxEAAKkIACC-AwEA0wYAIdcDAQDTBgAhCy8AAKoIADAwAACvCAAwyQQAAKsIADDKBAAArAgAMMsEAACtCAAgzAQAAK4IADDNBAAArggAMM4EAACuCAAwzwQAAK4IADDQBAAAsAgAMNEEAACxCAAwBA8AANQIACAVAADVCAAgvgMBAAAAAZEEAQAAAAECAAAAMgAgLwAA0wgAIAMAAAAyACAvAADTCAAgMAAAtAgAIAEoAACcCwAwCg8AALYGACASAAC1BgAgFQAAtwYAILsDAAC0BgAwvAMAAC8AEL0DAAC0BgAwvgMBAAAAAZAEAQDGBQAhkQQBAMYFACHEBAAAswYAIAIAAAAyACAoAAC0CAAgAgAAALIIACAoAACzCAAgBrsDAACxCAAwvAMAALIIABC9AwAAsQgAML4DAQDGBQAhkAQBAMYFACGRBAEAxgUAIQa7AwAAsQgAMLwDAACyCAAQvQMAALEIADC-AwEAxgUAIZAEAQDGBQAhkQQBAMYFACECvgMBANMGACGRBAEA0wYAIQQPAAC1CAAgFQAAtggAIL4DAQDTBgAhkQQBANMGACELLwAAxQgAMDAAAMoIADDJBAAAxggAMMoEAADHCAAwywQAAMgIACDMBAAAyQgAMM0EAADJCAAwzgQAAMkIADDPBAAAyQgAMNAEAADLCAAw0QQAAMwIADALLwAAtwgAMDAAALwIADDJBAAAuAgAMMoEAAC5CAAwywQAALoIACDMBAAAuwgAMM0EAAC7CAAwzgQAALsIADDPBAAAuwgAMNAEAAC9CAAw0QQAAL4IADANEAAAxAgAIL4DAQAAAAHAAwIAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAdADAQAAAAHRAwEAAAAB0gMBAAAAAdMDAQAAAAHUAwEAAAAB1QMBAAAAAQIAAAAtACAvAADDCAAgAwAAAC0AIC8AAMMIACAwAADBCAAgASgAAJsLADASEAAAqwYAIBQAALkGACC7AwAAuAYAMLwDAAArABC9AwAAuAYAML4DAQAAAAHAAwIAxwUAIcEDIADJBQAhwgNAAMoFACHDA0AAygUAIcQDQADLBQAh0AMBAMYFACHRAwEAxgUAIdIDAQDGBQAh0wMBAMYFACHUAwEAyAUAIdUDAQDGBQAhjwQBAMgFACECAAAALQAgKAAAwQgAIAIAAAC_CAAgKAAAwAgAIBC7AwAAvggAMLwDAAC_CAAQvQMAAL4IADC-AwEAxgUAIcADAgDHBQAhwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACHQAwEAxgUAIdEDAQDGBQAh0gMBAMYFACHTAwEAxgUAIdQDAQDIBQAh1QMBAMYFACGPBAEAyAUAIRC7AwAAvggAMLwDAAC_CAAQvQMAAL4IADC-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-7AwAA8wgAMLwDAAD0CAAQvQMAAPMIADC-AwEAxgUAIcADAgDHBQAhwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACHVAwEAxgUAIfcDAQDGBQAhkgQQAOAFACGTBBAA4QUAIZQEAgDHBQAhlQQAALwGACAPuwMAAPMIADC8AwAA9AgAEL0DAADzCAAwvgMBAMYFACHAAwIAxwUAIcEDIADJBQAhwgNAAMoFACHDA0AAygUAIcQDQADLBQAh1QMBAMYFACH3AwEAxgUAIZIEEADgBQAhkwQQAOEFACGUBAIAxwUAIZUEAAC8BgAgC74DAQDTBgAhwAMCANQGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHEA0AA1wYAIfcDAQDTBgAhkgQQAIYHACGTBBAAhwcAIZQEAgDUBgAhlQSAAAAAAQ4ZAAD3CAAgIQAA-AgAICIAAPkIACC-AwEA0wYAIcADAgDUBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACH3AwEA0wYAIZIEEACGBwAhkwQQAIcHACGUBAIA1AYAIZUEgAAAAAELLwAAjgkAMDAAAJIJADDJBAAAjwkAMMoEAACQCQAwywQAAJEJACDMBAAA_QcAMM0EAAD9BwAwzgQAAP0HADDPBAAA_QcAMNAEAACTCQAw0QQAAIAIADALLwAAhQkAMDAAAIkJADDJBAAAhgkAMMoEAACHCQAwywQAAIgJACDMBAAArQcAMM0EAACtBwAwzgQAAK0HADDPBAAArQcAMNAEAACKCQAw0QQAALAHADALLwAA-ggAMDAAAP4IADDJBAAA-wgAMMoEAAD8CAAwywQAAP0IACDMBAAAyQgAMM0EAADJCAAwzgQAAMkIADDPBAAAyQgAMNAEAAD_CAAw0QQAAMwIADACFAAAhAkAII8EAQAAAAECAAAANwAgLwAAgwkAIAMAAAA3ACAvAACDCQAgMAAAgQkAIAEoAACHCwAwAgAAADcAICgAAIEJACACAAAAzQgAICgAAIAJACABjwQBANMGACECFAAAggkAII8EAQDTBgAhBS8AAIILACAwAACFCwAgyQQAAIMLACDKBAAAhAsAIM8EAAAyACACFAAAhAkAII8EAQAAAAEDLwAAggsAIMkEAACDCwAgzwQAADIAIAwdAADeBwAgvgMBAAAAAcEDIAAAAAHCA0AAAAABwwNAAAAAAcQDQAAAAAHhAwEAAAAB9gMBAAAAAfcDAQAAAAH4AxAAAAAB-QMCAAAAAfoDEAAAAAECAAAATQAgLwAAjQkAIAMAAABNACAvAACNCQAgMAAAjAkAIAEoAACBCwAwAgAAAE0AICgAAIwJACACAAAAsQcAICgAAIsJACALvgMBANMGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHEA0AA1wYAIeEDAQDTBgAh9gMBANMGACH3AwEA0wYAIfgDEACGBwAh-QMCANQGACH6AxAAhgcAIQwdAADdBwAgvgMBANMGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHEA0AA1wYAIeEDAQDTBgAh9gMBANMGACH3AwEA0wYAIfgDEACGBwAh-QMCANQGACH6AxAAhgcAIQwdAADeBwAgvgMBAAAAAcEDIAAAAAHCA0AAAAABwwNAAAAAAcQDQAAAAAHhAwEAAAAB9gMBAAAAAfcDAQAAAAH4AxAAAAAB-QMCAAAAAfoDEAAAAAEIBwAA8gcAIL4DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB-QMCAAAAAYoEAQAAAAECAAAAEQAgLwAAlgkAIAMAAAARACAvAACWCQAgMAAAlQkAIAEoAACACwAwAgAAABEAICgAAJUJACACAAAAgQgAICgAAJQJACAHvgMBANMGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHEA0AA1wYAIfkDAgDUBgAhigQBANMGACEIBwAA8AcAIL4DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACH5AwIA1AYAIYoEAQDTBgAhCAcAAPIHACC-AwEAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAfkDAgAAAAGKBAEAAAABDhkAAJgJACAhAACZCQAgIgAAmgkAIL4DAQAAAAHAAwIAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAfcDAQAAAAGSBBAAAAABkwQQAAAAAZQEAgAAAAGVBIAAAAABBC8AAI4JADDJBAAAjwkAMMsEAACRCQAgzwQAAP0HADAELwAAhQkAMMkEAACGCQAwywQAAIgJACDPBAAArQcAMAQvAAD6CAAwyQQAAPsIADDLBAAA_QgAIM8EAADJCAAwEgsAAJwJACAPAACdCQAgFQAAngkAIBcAAJ8JACAYAACgCQAgvgMBAAAAAb8DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB1wMBAAAAAdgDAQAAAAHZAwEAAAAB8wMAAACeBAKeBAEAAAABnwQgAAAAAaAEIAAAAAEDLwAA_goAIMkEAAD_CgAgzwQAABYAIAQvAADsCAAwyQQAAO0IADDLBAAA7wgAIM8EAADwCAAwBC8AAOEIADDJBAAA4ggAMMsEAADkCAAgzwQAALsIADAELwAA2AgAMMkEAADZCAAwywQAANsIACDPBAAA7wYAMAQvAACeCAAwyQQAAJ8IADDLBAAAoQgAIM8EAACiCAAwBC8AAI0IADDJBAAAjggAMMsEAACQCAAgzwQAAJEIADAAAAAAAAAAAAAAAAAFLwAA-QoAIDAAAPwKACDJBAAA-goAIMoEAAD7CgAgzwQAAEQAIAMvAAD5CgAgyQQAAPoKACDPBAAARAAgAAAABS8AAPQKACAwAAD3CgAgyQQAAPUKACDKBAAA9goAIM8EAAAaACADLwAA9AoAIMkEAAD1CgAgzwQAABoAIAAAAAAABS8AAO8KACAwAADyCgAgyQQAAPAKACDKBAAA8QoAIM8EAAAaACADLwAA7woAIMkEAADwCgAgzwQAABoAIAAAAAcvAADqCgAgMAAA7QoAIMkEAADrCgAgygQAAOwKACDNBAAAIwAgzgQAACMAIM8EAACAAwAgAy8AAOoKACDJBAAA6woAIM8EAACAAwAgAAAABy8AAOIKACAwAADoCgAgyQQAAOMKACDKBAAA5woAIM0EAAATACDOBAAAEwAgzwQAABYAIAsvAADdCQAwMAAA4gkAMMkEAADeCQAwygQAAN8JADDLBAAA4AkAIMwEAADhCQAwzQQAAOEJADDOBAAA4QkAMM8EAADhCQAw0AQAAOMJADDRBAAA5AkAMAsvAADUCQAwMAAA2AkAMMkEAADVCQAwygQAANYJADDLBAAA1wkAIMwEAACRCAAwzQQAAJEIADDOBAAAkQgAMM8EAACRCAAw0AQAANkJADDRBAAAlAgAMAsvAADICQAwMAAAzQkAMMkEAADJCQAwygQAAMoJADDLBAAAywkAIMwEAADMCQAwzQQAAMwJADDOBAAAzAkAMM8EAADMCQAw0AQAAM4JADDRBAAAzwkAMAa-AwEAAAABwAMCAAAAAcEDIAAAAAHCA0AAAAABwwNAAAAAAcQDQAAAAAECAAAAHgAgLwAA0wkAIAMAAAAeACAvAADTCQAgMAAA0gkAIAEoAADmCgAwCwsAAL4GACC7AwAAvQYAMLwDAAAcABC9AwAAvQYAML4DAQAAAAG_AwEAxgUAIcADAgDHBQAhwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACECAAAAHgAgKAAA0gkAIAIAAADQCQAgKAAA0QkAIAq7AwAAzwkAMLwDAADQCQAQvQMAAM8JADC-AwEAxgUAIb8DAQDGBQAhwAMCAMcFACHBAyAAyQUAIcIDQADKBQAhwwNAAMoFACHEA0AAywUAIQq7AwAAzwkAMLwDAADQCQAQvQMAAM8JADC-AwEAxgUAIb8DAQDGBQAhwAMCAMcFACHBAyAAyQUAIcIDQADKBQAhwwNAAMoFACHEA0AAywUAIQa-AwEA0wYAIcADAgDUBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACEGvgMBANMGACHAAwIA1AYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAhBr4DAQAAAAHAAwIAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAARIOAADACQAgDwAAnQkAIBUAAJ4JACAXAACfCQAgGAAAoAkAIL4DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB1wMBAAAAAdgDAQAAAAHZAwEAAAAB8wMAAACeBAKcBAEAAAABngQBAAAAAZ8EIAAAAAGgBCAAAAABAgAAABoAIC8AANwJACADAAAAGgAgLwAA3AkAIDAAANsJACABKAAA5QoAMAIAAAAaACAoAADbCQAgAgAAAJUIACAoAADaCQAgDb4DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHXAwEA0wYAIdgDAQDTBgAh2QMBAN8GACHzAwAAlwieBCKcBAEA3wYAIZ4EAQDfBgAhnwQgANUGACGgBCAA1QYAIRIOAAC_CQAgDwAAmggAIBUAAJsIACAXAACcCAAgGAAAnQgAIL4DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHXAwEA0wYAIdgDAQDTBgAh2QMBAN8GACHzAwAAlwieBCKcBAEA3wYAIZ4EAQDfBgAhnwQgANUGACGgBCAA1QYAIRIOAADACQAgDwAAnQkAIBUAAJ4JACAXAACfCQAgGAAAoAkAIL4DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB1wMBAAAAAdgDAQAAAAHZAwEAAAAB8wMAAACeBAKcBAEAAAABngQBAAAAAZ8EIAAAAAGgBCAAAAABDgkAAOkJACAKAADqCQAgDAAA6wkAIL4DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB1wMBAAAAAdgDAQAAAAHaAwEAAAABogQBAAAAAaMEAQAAAAGkBAEAAAABAgAAABYAIC8AAOgJACADAAAAFgAgLwAA6AkAIDAAAOcJACABKAAA5AoAMBMIAADFBgAgCQAAxgYAIAoAAPoFACAMAADHBgAguwMAAMQGADC8AwAAEwAQvQMAAMQGADC-AwEAAAABwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACHXAwEAxgUAIdgDAQAAAAHaAwEAyAUAIaEEAQDIBQAhogQBAMgFACGjBAEAyAUAIaQEAQDIBQAhAgAAABYAICgAAOcJACACAAAA5QkAICgAAOYJACAPuwMAAOQJADC8AwAA5QkAEL0DAADkCQAwvgMBAMYFACHBAyAAyQUAIcIDQADKBQAhwwNAAMoFACHEA0AAywUAIdcDAQDGBQAh2AMBAMYFACHaAwEAyAUAIaEEAQDIBQAhogQBAMgFACGjBAEAyAUAIaQEAQDIBQAhD7sDAADkCQAwvAMAAOUJABC9AwAA5AkAML4DAQDGBQAhwQMgAMkFACHCA0AAygUAIcMDQADKBQAhxANAAMsFACHXAwEAxgUAIdgDAQDGBQAh2gMBAMgFACGhBAEAyAUAIaIEAQDIBQAhowQBAMgFACGkBAEAyAUAIQu-AwEA0wYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh1wMBANMGACHYAwEA0wYAIdoDAQDfBgAhogQBAN8GACGjBAEA3wYAIaQEAQDfBgAhDgkAAMUJACAKAADGCQAgDAAAxwkAIL4DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHXAwEA0wYAIdgDAQDTBgAh2gMBAN8GACGiBAEA3wYAIaMEAQDfBgAhpAQBAN8GACEOCQAA6QkAIAoAAOoJACAMAADrCQAgvgMBAAAAAcEDIAAAAAHCA0AAAAABwwNAAAAAAcQDQAAAAAHXAwEAAAAB2AMBAAAAAdoDAQAAAAGiBAEAAAABowQBAAAAAaQEAQAAAAEELwAA3QkAMMkEAADeCQAwywQAAOAJACDPBAAA4QkAMAQvAADUCQAwyQQAANUJADDLBAAA1wkAIM8EAACRCAAwBC8AAMgJADDJBAAAyQkAMMsEAADLCQAgzwQAAMwJADADLwAA4goAIMkEAADjCgAgzwQAABYAIAAAAAUvAADdCgAgMAAA4AoAIMkEAADeCgAgygQAAN8KACDPBAAAAQAgAy8AAN0KACDJBAAA3goAIM8EAAABACAAAAAAAAAFLwAA2AoAIDAAANsKACDJBAAA2QoAIMoEAADaCgAgzwQAAAEAIAMvAADYCgAgyQQAANkKACDPBAAAAQAgAAAABS8AANMKACAwAADWCgAgyQQAANQKACDKBAAA1QoAIM8EAAABACADLwAA0woAIMkEAADUCgAgzwQAAAEAIAAAAAHMBAAAAL4EAgHMBAAAAMAEAgsvAACoCgAwMAAArQoAMMkEAACpCgAwygQAAKoKADDLBAAAqwoAIMwEAACsCgAwzQQAAKwKADDOBAAArAoAMM8EAACsCgAw0AQAAK4KADDRBAAArwoAMAsvAACcCgAwMAAAoQoAMMkEAACdCgAwygQAAJ4KADDLBAAAnwoAIMwEAACgCgAwzQQAAKAKADDOBAAAoAoAMM8EAACgCgAw0AQAAKIKADDRBAAAowoAMAcvAACXCgAgMAAAmgoAIMkEAACYCgAgygQAAJkKACDNBAAACwAgzgQAAAsAIM8EAADIAQAgBy8AAJIKACAwAACVCgAgyQQAAJMKACDKBAAAlAoAIM0EAAANACDOBAAADQAgzwQAAJgDACALLwAAiQoAMDAAAI0KADDJBAAAigoAMMoEAACLCgAwywQAAIwKACDMBAAAjwcAMM0EAACPBwAwzgQAAI8HADDPBAAAjwcAMNAEAACOCgAw0QQAAJIHADAXHAAA6gcAIB4AAL4HACAfAAC_BwAgIAAAwAcAIL4DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB3wMBAAAAAfMDAAAA_wMC_QMBAAAAAf8DEAAAAAGABBAAAAABgQQQAAAAAYIEEAAAAAGDBBAAAAABhAQBAAAAAYUEAQAAAAGGBAEAAAABhwQBAAAAAYgEAQAAAAGJBAEAAAABAgAAAFYAIC8AAJEKACADAAAAVgAgLwAAkQoAIDAAAJAKACABKAAA0goAMAIAAABWACAoAACQCgAgAgAAAJMHACAoAACPCgAgE74DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHfAwEA3wYAIfMDAACVB_8DIv0DAQDTBgAh_wMQAIYHACGABBAAhgcAIYEEEACGBwAhggQQAIYHACGDBBAAhgcAIYQEAQDTBgAhhQQBANMGACGGBAEA0wYAIYcEAQDTBgAhiAQBAN8GACGJBAEA0wYAIRccAADpBwAgHgAAmAcAIB8AAJkHACAgAACaBwAgvgMBANMGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHEA0AA1wYAId8DAQDfBgAh8wMAAJUH_wMi_QMBANMGACH_AxAAhgcAIYAEEACGBwAhgQQQAIYHACGCBBAAhgcAIYMEEACGBwAhhAQBANMGACGFBAEA0wYAIYYEAQDTBgAhhwQBANMGACGIBAEA3wYAIYkEAQDTBgAhFxwAAOoHACAeAAC-BwAgHwAAvwcAICAAAMAHACC-AwEAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAd8DAQAAAAHzAwAAAP8DAv0DAQAAAAH_AxAAAAABgAQQAAAAAYEEEAAAAAGCBBAAAAABgwQQAAAAAYQEAQAAAAGFBAEAAAABhgQBAAAAAYcEAQAAAAGIBAEAAAABiQQBAAAAAQYfAACGCAAgvgMBAAAAAcEDIAAAAAHCA0AAAAABwwNAAAAAAcQDQAAAAAECAAAAmAMAIC8AAJIKACADAAAADQAgLwAAkgoAIDAAAJYKACAIAAAADQAgHwAA-AcAICgAAJYKACC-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_CgAgIAAAwAoAIMQDAADNBgAg3wMAAM0GACCIBAAAzQYAIAIcAADBCgAgHQAAvQoAIAAACBoAAM8HACAbAADQBwAgxAMAAM0GACDZAwAAzQYAIOYDAADNBgAg5wMAAM0GACDoAwAAzQYAIOkDAADNBgAgBhAAAMMKACAZAACICAAgIQAAvwoAICIAAMgKACDEAwAAzQYAIJMEAADNBgAgCgsAAMoKACAOAADLCgAgDwAAzAoAIBUAAMkKACAXAAD4BgAgGAAAzQoAIMQDAADNBgAg2QMAAM0GACCcBAAAzQYAIJ4EAADNBgAgAAMKAAD4BgAg2QMAAM0GACDaAwAAzQYAIAMPAADICgAgEgAAxwoAIBUAAMkKACACEAAAwwoAIBEAAMQKACAAAAoIAADKCgAgCQAAzgoAIAoAAKIJACAMAADPCgAgxAMAAM0GACDaAwAAzQYAIKEEAADNBgAgogQAAM0GACCjBAAAzQYAIKQEAADNBgAgBwoAAKIJACDEAwAAzQYAINkDAADNBgAgiwQAAM0GACCMBAAAzQYAII0EAADNBgAgjgQAAM0GACAAAAAAB74DAQAAAAHCA0AAAAABwwNAAAAAAewDQAAAAAG3BAEAAAABuAQBAAAAAbkEAQAAAAEMvgMBAAAAAcIDQAAAAAHDA0AAAAABrgQBAAAAAa8EAQAAAAGwBAEAAAABsQQBAAAAAbIEAQAAAAGzBEAAAAABtARAAAAAAbUEAQAAAAG2BAEAAAABE74DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB3wMBAAAAAfMDAAAA_wMC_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_AwEA0wYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh1wMBANMGACHYAwEA0wYAIdkDAQDfBgAh8wMAAJcIngQinAQBAN8GACGeBAEA3wYAIZ8EIADVBgAhoAQgANUGACETCwAAmQgAIA4AAL8JACAPAACaCAAgFQAAmwgAIBcAAJwIACC-AwEA0wYAIb8DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHXAwEA0wYAIdgDAQDTBgAh2QMBAN8GACHzAwAAlwieBCKcBAEA3wYAIZ4EAQDfBgAhnwQgANUGACGgBCAA1QYAIQQQAAC0CQAgvgMBAAAAAdUDAQAAAAHXAwEAAAABAgAAAEQAIC8AAPkKACADAAAAQgAgLwAA-QoAIDAAAP0KACAGAAAAQgAgEAAAswkAICgAAP0KACC-AwEA0wYAIdUDAQDTBgAh1wMBANMGACEEEAAAswkAIL4DAQDTBgAh1QMBANMGACHXAwEA0wYAIQ8IAADsCQAgCQAA6QkAIAwAAOsJACC-AwEAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAdcDAQAAAAHYAwEAAAAB2gMBAAAAAaEEAQAAAAGiBAEAAAABowQBAAAAAaQEAQAAAAECAAAAFgAgLwAA_goAIAe-AwEAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAfkDAgAAAAGKBAEAAAABC74DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB4QMBAAAAAfYDAQAAAAH3AwEAAAAB-AMQAAAAAfkDAgAAAAH6AxAAAAABBRIAAK8JACAVAADVCAAgvgMBAAAAAZAEAQAAAAGRBAEAAAABAgAAADIAIC8AAIILACADAAAALwAgLwAAggsAIDAAAIYLACAHAAAALwAgEgAArgkAIBUAALYIACAoAACGCwAgvgMBANMGACGQBAEA0wYAIZEEAQDTBgAhBRIAAK4JACAVAAC2CAAgvgMBANMGACGQBAEA0wYAIZEEAQDTBgAhAY8EAQAAAAELvgMBAAAAAcADAgAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB9wMBAAAAAZIEEAAAAAGTBBAAAAABlAQCAAAAAZUEgAAAAAEFDwAA1AgAIBIAAK8JACC-AwEAAAABkAQBAAAAAZEEAQAAAAECAAAAMgAgLwAAiQsAIAMAAAAvACAvAACJCwAgMAAAjQsAIAcAAAAvACAPAAC1CAAgEgAArgkAICgAAI0LACC-AwEA0wYAIZAEAQDTBgAhkQQBANMGACEFDwAAtQgAIBIAAK4JACC-AwEA0wYAIZAEAQDTBgAhkQQBANMGACEMvgMBAAAAAcADAgAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB0AMBAAAAAdEDAQAAAAHSAwEAAAAB0wMBAAAAAdQDAQAAAAGPBAEAAAABAsIDQAAAAAHWAwEAAAABDxAAALsJACAZAACYCQAgIQAAmQkAIL4DAQAAAAHAAwIAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAdUDAQAAAAH3AwEAAAABkgQQAAAAAZMEEAAAAAGUBAIAAAABlQSAAAAAAQIAAAApACAvAACQCwAgAwAAACcAIC8AAJALACAwAACUCwAgEQAAACcAIBAAALoJACAZAAD3CAAgIQAA-AgAICgAAJQLACC-AwEA0wYAIcADAgDUBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHVAwEA0wYAIfcDAQDTBgAhkgQQAIYHACGTBBAAhwcAIZQEAgDUBgAhlQSAAAAAAQ8QAAC6CQAgGQAA9wgAICEAAPgIACC-AwEA0wYAIcADAgDUBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHVAwEA0wYAIfcDAQDTBgAhkgQQAIYHACGTBBAAhwcAIZQEAgDUBgAhlQSAAAAAAQH1AwEAAAABEwsAAJwJACAOAADACQAgDwAAnQkAIBcAAJ8JACAYAACgCQAgvgMBAAAAAb8DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB1wMBAAAAAdgDAQAAAAHZAwEAAAAB8wMAAACeBAKcBAEAAAABngQBAAAAAZ8EIAAAAAGgBCAAAAABAgAAABoAIC8AAJYLACADAAAAGAAgLwAAlgsAIDAAAJoLACAVAAAAGAAgCwAAmQgAIA4AAL8JACAPAACaCAAgFwAAnAgAIBgAAJ0IACAoAACaCwAgvgMBANMGACG_AwEA0wYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh1wMBANMGACHYAwEA0wYAIdkDAQDfBgAh8wMAAJcIngQinAQBAN8GACGeBAEA3wYAIZ8EIADVBgAhoAQgANUGACETCwAAmQgAIA4AAL8JACAPAACaCAAgFwAAnAgAIBgAAJ0IACC-AwEA0wYAIb8DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHXAwEA0wYAIdgDAQDTBgAh2QMBAN8GACHzAwAAlwieBCKcBAEA3wYAIZ4EAQDfBgAhnwQgANUGACGgBCAA1QYAIQy-AwEAAAABwAMCAAAAAcEDIAAAAAHCA0AAAAABwwNAAAAAAcQDQAAAAAHQAwEAAAAB0QMBAAAAAdIDAQAAAAHTAwEAAAAB1AMBAAAAAdUDAQAAAAECvgMBAAAAAZEEAQAAAAECvgMBAAAAAdcDAQAAAAEDAAAAEwAgLwAA_goAIDAAAKALACARAAAAEwAgCAAAxAkAIAkAAMUJACAMAADHCQAgKAAAoAsAIL4DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHXAwEA0wYAIdgDAQDTBgAh2gMBAN8GACGhBAEA3wYAIaIEAQDfBgAhowQBAN8GACGkBAEA3wYAIQ8IAADECQAgCQAAxQkAIAwAAMcJACC-AwEA0wYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh1wMBANMGACHYAwEA0wYAIdoDAQDfBgAhoQQBAN8GACGiBAEA3wYAIaMEAQDfBgAhpAQBAN8GACENvgMBAAAAAb8DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB1wMBAAAAAdgDAQAAAAHZAwEAAAAB8wMAAACeBAKeBAEAAAABnwQgAAAAAaAEIAAAAAEQBAAAtAoAIAUAALUKACAGAAC2CgAgGwAAuAoAIL4DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB1wMBAAAAAfMDAAAAwAQCugQBAAAAAbsEIAAAAAG8BAEAAAABvgQAAAC-BALABCAAAAABAgAAAAEAIC8AAKILACAHvgMBAAAAAcEDIAAAAAHCA0AAAAABwwNAAAAAAcQDQAAAAAH1AwEAAAAB-QMCAAAAAQMAAABtACAvAACiCwAgMAAApwsAIBIAAABtACAEAACECgAgBQAAhQoAIAYAAIYKACAbAACICgAgKAAApwsAIL4DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHXAwEA0wYAIfMDAACDCsAEIroEAQDTBgAhuwQgANUGACG8BAEA3wYAIb4EAACCCr4EIsAEIADVBgAhEAQAAIQKACAFAACFCgAgBgAAhgoAIBsAAIgKACC-AwEA0wYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh1wMBANMGACHzAwAAgwrABCK6BAEA0wYAIbsEIADVBgAhvAQBAN8GACG-BAAAggq-BCLABCAA1QYAIQ8QAAC7CQAgIQAAmQkAICIAAJoJACC-AwEAAAABwAMCAAAAAcEDIAAAAAHCA0AAAAABwwNAAAAAAcQDQAAAAAHVAwEAAAAB9wMBAAAAAZIEEAAAAAGTBBAAAAABlAQCAAAAAZUEgAAAAAECAAAAKQAgLwAAqAsAIAcDAACFCAAgvgMBAAAAAcEDIAAAAAHCA0AAAAABwwNAAAAAAcQDQAAAAAHgAwEAAAABAgAAAJgDACAvAACqCwAgAwAAACcAIC8AAKgLACAwAACuCwAgEQAAACcAIBAAALoJACAhAAD4CAAgIgAA-QgAICgAAK4LACC-AwEA0wYAIcADAgDUBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHVAwEA0wYAIfcDAQDTBgAhkgQQAIYHACGTBBAAhwcAIZQEAgDUBgAhlQSAAAAAAQ8QAAC6CQAgIQAA-AgAICIAAPkIACC-AwEA0wYAIcADAgDUBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHVAwEA0wYAIfcDAQDTBgAhkgQQAIYHACGTBBAAhwcAIZQEAgDUBgAhlQSAAAAAAQMAAAANACAvAACqCwAgMAAAsQsAIAkAAAANACADAAD3BwAgKAAAsQsAIL4DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHgAwEA0wYAIQcDAAD3BwAgvgMBANMGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHEA0AA1wYAIeADAQDTBgAhEhoAAM0HACC-AwEAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAdkDAQAAAAHbAyAAAAAB4gMBAAAAAeQDAAAA5AMC5QMQAAAAAeYDEAAAAAHnAxAAAAAB6AMCAAAAAekDAgAAAAHqAwIAAAAB6wNAAAAAAewDQAAAAAECAAAAowQAIC8AALILACADAAAAXwAgLwAAsgsAIDAAALYLACAUAAAAXwAgGgAAiQcAICgAALYLACC-AwEA0wYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh2QMBAN8GACHbAyAA1QYAIeIDAQDTBgAh5AMAAIUH5AMi5QMQAIYHACHmAxAAhwcAIecDEACHBwAh6AMCAIgHACHpAwIAiAcAIeoDAgDUBgAh6wNAANYGACHsA0AA1gYAIRIaAACJBwAgvgMBANMGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHEA0AA1wYAIdkDAQDfBgAh2wMgANUGACHiAwEA0wYAIeQDAACFB-QDIuUDEACGBwAh5gMQAIcHACHnAxAAhwcAIegDAgCIBwAh6QMCAIgHACHqAwIA1AYAIesDQADWBgAh7ANAANYGACEYAwAAvQcAIBwAAOoHACAeAAC-BwAgIAAAwAcAIL4DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB3wMBAAAAAeADAQAAAAHzAwAAAP8DAv0DAQAAAAH_AxAAAAABgAQQAAAAAYEEEAAAAAGCBBAAAAABgwQQAAAAAYQEAQAAAAGFBAEAAAABhgQBAAAAAYcEAQAAAAGIBAEAAAABiQQBAAAAAQIAAABWACAvAAC3CwAgAwAAAFQAIC8AALcLACAwAAC7CwAgGgAAAFQAIAMAAJcHACAcAADpBwAgHgAAmAcAICAAAJoHACAoAAC7CwAgvgMBANMGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHEA0AA1wYAId8DAQDfBgAh4AMBANMGACHzAwAAlQf_AyL9AwEA0wYAIf8DEACGBwAhgAQQAIYHACGBBBAAhgcAIYIEEACGBwAhgwQQAIYHACGEBAEA0wYAIYUEAQDTBgAhhgQBANMGACGHBAEA0wYAIYgEAQDfBgAhiQQBANMGACEYAwAAlwcAIBwAAOkHACAeAACYBwAgIAAAmgcAIL4DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHfAwEA3wYAIeADAQDTBgAh8wMAAJUH_wMi_QMBANMGACH_AxAAhgcAIYAEEACGBwAhgQQQAIYHACGCBBAAhgcAIYMEEACGBwAhhAQBANMGACGFBAEA0wYAIYYEAQDTBgAhhwQBANMGACGIBAEA3wYAIYkEAQDTBgAhGAMAAL0HACAcAADqBwAgHgAAvgcAIB8AAL8HACC-AwEAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAd8DAQAAAAHgAwEAAAAB8wMAAAD_AwL9AwEAAAAB_wMQAAAAAYAEEAAAAAGBBBAAAAABggQQAAAAAYMEEAAAAAGEBAEAAAABhQQBAAAAAYYEAQAAAAGHBAEAAAABiAQBAAAAAYkEAQAAAAECAAAAVgAgLwAAvAsAIAMAAABUACAvAAC8CwAgMAAAwAsAIBoAAABUACADAACXBwAgHAAA6QcAIB4AAJgHACAfAACZBwAgKAAAwAsAIL4DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHfAwEA3wYAIeADAQDTBgAh8wMAAJUH_wMi_QMBANMGACH_AxAAhgcAIYAEEACGBwAhgQQQAIYHACGCBBAAhgcAIYMEEACGBwAhhAQBANMGACGFBAEA0wYAIYYEAQDTBgAhhwQBANMGACGIBAEA3wYAIYkEAQDTBgAhGAMAAJcHACAcAADpBwAgHgAAmAcAIB8AAJkHACC-AwEA0wYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh3wMBAN8GACHgAwEA0wYAIfMDAACVB_8DIv0DAQDTBgAh_wMQAIYHACGABBAAhgcAIYEEEACGBwAhggQQAIYHACGDBBAAhgcAIYQEAQDTBgAhhQQBANMGACGGBAEA0wYAIYcEAQDTBgAhiAQBAN8GACGJBAEA0wYAIQS-AwEAAAABwgNAAAAAAeADAQAAAAHhAwEAAAABEAQAALQKACAFAAC1CgAgBgAAtgoAIAcAALcKACC-AwEAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAdcDAQAAAAHzAwAAAMAEAroEAQAAAAG7BCAAAAABvAQBAAAAAb4EAAAAvgQCwAQgAAAAAQIAAAABACAvAADCCwAgDxAAALsJACAZAACYCQAgIgAAmgkAIL4DAQAAAAHAAwIAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAdUDAQAAAAH3AwEAAAABkgQQAAAAAZMEEAAAAAGUBAIAAAABlQSAAAAAAQIAAAApACAvAADECwAgAwAAACcAIC8AAMQLACAwAADICwAgEQAAACcAIBAAALoJACAZAAD3CAAgIgAA-QgAICgAAMgLACC-AwEA0wYAIcADAgDUBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHVAwEA0wYAIfcDAQDTBgAhkgQQAIYHACGTBBAAhwcAIZQEAgDUBgAhlQSAAAAAAQ8QAAC6CQAgGQAA9wgAICIAAPkIACC-AwEA0wYAIcADAgDUBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHVAwEA0wYAIfcDAQDTBgAhkgQQAIYHACGTBBAAhwcAIZQEAgDUBgAhlQSAAAAAAQu-AwEAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAfUDAQAAAAH2AwEAAAAB9wMBAAAAAfgDEAAAAAH5AwIAAAAB-gMQAAAAAQq-AwEAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAAB7gMAAADuAwLvAwEAAAAB8AMBAAAAAfEDEAAAAAHzAwAAAPMDAvQDQAAAAAEDAAAAbQAgLwAAwgsAIDAAAM0LACASAAAAbQAgBAAAhAoAIAUAAIUKACAGAACGCgAgBwAAhwoAICgAAM0LACC-AwEA0wYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh1wMBANMGACHzAwAAgwrABCK6BAEA0wYAIbsEIADVBgAhvAQBAN8GACG-BAAAggq-BCLABCAA1QYAIRAEAACECgAgBQAAhQoAIAYAAIYKACAHAACHCgAgvgMBANMGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHEA0AA1wYAIdcDAQDTBgAh8wMAAIMKwAQiugQBANMGACG7BCAA1QYAIbwEAQDfBgAhvgQAAIIKvgQiwAQgANUGACETvgMBAAAAAcEDIAAAAAHCA0AAAAABwwNAAAAAAcQDQAAAAAHgAwEAAAAB8wMAAAD_AwL9AwEAAAAB_wMQAAAAAYAEEAAAAAGBBBAAAAABggQQAAAAAYMEEAAAAAGEBAEAAAABhQQBAAAAAYYEAQAAAAGHBAEAAAABiAQBAAAAAYkEAQAAAAEYAwAAvQcAIBwAAOoHACAfAAC_BwAgIAAAwAcAIL4DAQAAAAHBAyAAAAABwgNAAAAAAcMDQAAAAAHEA0AAAAAB3wMBAAAAAeADAQAAAAHzAwAAAP8DAv0DAQAAAAH_AxAAAAABgAQQAAAAAYEEEAAAAAGCBBAAAAABgwQQAAAAAYQEAQAAAAGFBAEAAAABhgQBAAAAAYcEAQAAAAGIBAEAAAABiQQBAAAAAQIAAABWACAvAADPCwAgEhsAAM4HACC-AwEAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAdkDAQAAAAHbAyAAAAAB4gMBAAAAAeQDAAAA5AMC5QMQAAAAAeYDEAAAAAHnAxAAAAAB6AMCAAAAAekDAgAAAAHqAwIAAAAB6wNAAAAAAewDQAAAAAECAAAAowQAIC8AANELACADAAAAVAAgLwAAzwsAIDAAANULACAaAAAAVAAgAwAAlwcAIBwAAOkHACAfAACZBwAgIAAAmgcAICgAANULACC-AwEA0wYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh3wMBAN8GACHgAwEA0wYAIfMDAACVB_8DIv0DAQDTBgAh_wMQAIYHACGABBAAhgcAIYEEEACGBwAhggQQAIYHACGDBBAAhgcAIYQEAQDTBgAhhQQBANMGACGGBAEA0wYAIYcEAQDTBgAhiAQBAN8GACGJBAEA0wYAIRgDAACXBwAgHAAA6QcAIB8AAJkHACAgAACaBwAgvgMBANMGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHEA0AA1wYAId8DAQDfBgAh4AMBANMGACHzAwAAlQf_AyL9AwEA0wYAIf8DEACGBwAhgAQQAIYHACGBBBAAhgcAIYIEEACGBwAhgwQQAIYHACGEBAEA0wYAIYUEAQDTBgAhhgQBANMGACGHBAEA0wYAIYgEAQDfBgAhiQQBANMGACEDAAAAXwAgLwAA0QsAIDAAANgLACAUAAAAXwAgGwAAigcAICgAANgLACC-AwEA0wYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh2QMBAN8GACHbAyAA1QYAIeIDAQDTBgAh5AMAAIUH5AMi5QMQAIYHACHmAxAAhwcAIecDEACHBwAh6AMCAIgHACHpAwIAiAcAIeoDAgDUBgAh6wNAANYGACHsA0AA1gYAIRIbAACKBwAgvgMBANMGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHEA0AA1wYAIdkDAQDfBgAh2wMgANUGACHiAwEA0wYAIeQDAACFB-QDIuUDEACGBwAh5gMQAIcHACHnAxAAhwcAIegDAgCIBwAh6QMCAIgHACHqAwIA1AYAIesDQADWBgAh7ANAANYGACECwgNAAAAAAdUDAQAAAAEIvgMBAAAAAcIDQAAAAAHDA0AAAAAB1wMBAAAAAdgDAQAAAAHZAwEAAAAB2gMBAAAAAdsDIAAAAAECAAAA0QQAIC8AANoLACATCwAAnAkAIA4AAMAJACAPAACdCQAgFQAAngkAIBgAAKAJACC-AwEAAAABvwMBAAAAAcEDIAAAAAHCA0AAAAABwwNAAAAAAcQDQAAAAAHXAwEAAAAB2AMBAAAAAdkDAQAAAAHzAwAAAJ4EApwEAQAAAAGeBAEAAAABnwQgAAAAAaAEIAAAAAECAAAAGgAgLwAA3AsAIAMAAADUBAAgLwAA2gsAIDAAAOALACAKAAAA1AQAICgAAOALACC-AwEA0wYAIcIDQADWBgAhwwNAANYGACHXAwEA0wYAIdgDAQDTBgAh2QMBAN8GACHaAwEA3wYAIdsDIADVBgAhCL4DAQDTBgAhwgNAANYGACHDA0AA1gYAIdcDAQDTBgAh2AMBANMGACHZAwEA3wYAIdoDAQDfBgAh2wMgANUGACEDAAAAGAAgLwAA3AsAIDAAAOMLACAVAAAAGAAgCwAAmQgAIA4AAL8JACAPAACaCAAgFQAAmwgAIBgAAJ0IACAoAADjCwAgvgMBANMGACG_AwEA0wYAIcEDIADVBgAhwgNAANYGACHDA0AA1gYAIcQDQADXBgAh1wMBANMGACHYAwEA0wYAIdkDAQDfBgAh8wMAAJcIngQinAQBAN8GACGeBAEA3wYAIZ8EIADVBgAhoAQgANUGACETCwAAmQgAIA4AAL8JACAPAACaCAAgFQAAmwgAIBgAAJ0IACC-AwEA0wYAIb8DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHXAwEA0wYAIdgDAQDTBgAh2QMBAN8GACHzAwAAlwieBCKcBAEA3wYAIZ4EAQDfBgAhnwQgANUGACGgBCAA1QYAIQ8IAADsCQAgCQAA6QkAIAoAAOoJACC-AwEAAAABwQMgAAAAAcIDQAAAAAHDA0AAAAABxANAAAAAAdcDAQAAAAHYAwEAAAAB2gMBAAAAAaEEAQAAAAGiBAEAAAABowQBAAAAAaQEAQAAAAECAAAAFgAgLwAA5AsAIAMAAAATACAvAADkCwAgMAAA6AsAIBEAAAATACAIAADECQAgCQAAxQkAIAoAAMYJACAoAADoCwAgvgMBANMGACHBAyAA1QYAIcIDQADWBgAhwwNAANYGACHEA0AA1wYAIdcDAQDTBgAh2AMBANMGACHaAwEA3wYAIaEEAQDfBgAhogQBAN8GACGjBAEA3wYAIaQEAQDfBgAhDwgAAMQJACAJAADFCQAgCgAAxgkAIL4DAQDTBgAhwQMgANUGACHCA0AA1gYAIcMDQADWBgAhxANAANcGACHXAwEA0wYAIdgDAQDTBgAh2gMBAN8GACGhBAEA3wYAIaIEAQDfBgAhowQBAN8GACGkBAEA3wYAIQYEBgIFCgMGDAQHDgUNACEbaBkBAwABAQMAAQEDAAEDAwABDQAgHxIGAgcABRMABwUNAB8QAAgZSgYhThgiYxIHCwAJDQAXDiQMDyoHFS4OFz8UGEUQBQgUCQkXCQobCAwfCg0ACwELAAkDCSAACiEADCIAAgolCA0ADQEKJgACEAAIFDAPBA0AEw84EhIAEBU5DgMNABEQAAgRMw8BETQAAhMABxQADwIPOgAVOwACEAAIFgAVAgpAFA0AFgEKQQAED0YAFUcAF0gAGEkAAhMABx0AGQYDAAENAB4cYBseUBofWhggXh0CHAAbHQAZAw0AHBpTGhtXGQIaWAAbWQABHQAZAh9hACBiAAMZZAAhZQAiZgABH2cAAwRpAAVqABtrAAAAAAMNACY1ACc2ACgAAAADDQAmNQAnNgAoAQMAAQEDAAEDDQAtNQAuNgAvAAAAAw0ALTUALjYALwEDAAEBAwABAw0ANDUANTYANgAAAAMNADQ1ADU2ADYAAAADDQA8NQA9NgA-AAAAAw0APDUAPTYAPgEDAAEBAwABAw0AQzUARDYARQAAAAMNAEM1AEQ2AEUBCOoBCQEI8AEJAw0ASjUASzYATAAAAAMNAEo1AEs2AEwCCwAJDoICDAILAAkOiAIMAw0AUTUAUjYAUwAAAAMNAFE1AFI2AFMBEAAIARAACAUNAFg1AFs2AFynAQBZqAEAWgAAAAAABQ0AWDUAWzYAXKcBAFmoAQBaARAACAEQAAgDDQBhNQBiNgBjAAAAAw0AYTUAYjYAYwESABABEgAQAw0AaDUAaTYAagAAAAMNAGg1AGk2AGoCEwAHFAAPAhMABxQADwMNAG81AHA2AHEAAAADDQBvNQBwNgBxAhAACBTyAg8CEAAIFPgCDwUNAHY1AHk2AHqnAQB3qAEAeAAAAAAABQ0AdjUAeTYAeqcBAHeoAQB4AAADDQB_NQCAATYAgQEAAAADDQB_NQCAATYAgQEBAwABAQMAAQMNAIYBNQCHATYAiAEAAAADDQCGATUAhwE2AIgBAgcABRMABwIHAAUTAAcFDQCNATUAkAE2AJEBpwEAjgGoAQCPAQAAAAAABQ0AjQE1AJABNgCRAacBAI4BqAEAjwECAwABHNADGwIDAAEc1gMbBQ0AlgE1AJkBNgCaAacBAJcBqAEAmAEAAAAAAAUNAJYBNQCZATYAmgGnAQCXAagBAJgBAAAABQ0AoAE1AKMBNgCkAacBAKEBqAEAogEAAAAAAAUNAKABNQCjATYApAGnAQChAagBAKIBAhMABx0AGQITAAcdABkFDQCpATUArAE2AK0BpwEAqgGoAQCrAQAAAAAABQ0AqQE1AKwBNgCtAacBAKoBqAEAqwEBHQAZAR0AGQUNALIBNQC1ATYAtgGnAQCzAagBALQBAAAAAAAFDQCyATUAtQE2ALYBpwEAswGoAQC0AQAABQ0AuwE1AL4BNgC_AacBALwBqAEAvQEAAAAAAAUNALsBNQC-ATYAvwGnAQC8AagBAL0BAhwAGx0AGQIcABsdABkDDQDEATUAxQE2AMYBAAAAAw0AxAE1AMUBNgDGAQAAAw0AywE1AMwBNgDNAQAAAAMNAMsBNQDMATYAzQECEAAIFgAVAhAACBYAFQMNANIBNQDTATYA1AEAAAADDQDSATUA0wE2ANQBAAAABQ0A2gE1AN0BNgDeAacBANsBqAEA3AEAAAAAAAUNANoBNQDdATYA3gGnAQDbAagBANwBAQsACQELAAkFDQDjATUA5gE2AOcBpwEA5AGoAQDlAQAAAAAABQ0A4wE1AOYBNgDnAacBAOQBqAEA5QEjAgEkbAElbwEmcAEncQEpcwEqdSIrdiMseAEteiIueyQxfAEyfQEzfiI3gQElOIIBKTmDAQI6hAECO4UBAjyGAQI9hwECPokBAj-LASJAjAEqQY4BAkKQASJDkQErRJIBAkWTAQJGlAEiR5cBLEiYATBJmQEDSpoBA0ubAQNMnAEDTZ0BA06fAQNPoQEiUKIBMVGkAQNSpgEiU6cBMlSoAQNVqQEDVqoBIletATNYrgE3WbABOFqxAThbtAE4XLUBOF22ATheuAE4X7oBImC7ATlhvQE4Yr8BImPAATpkwQE4ZcIBOGbDASJnxgE7aMcBP2nJAQRqygEEa8wBBGzNAQRtzgEEbtABBG_SASJw0wFAcdUBBHLXASJz2AFBdNkBBHXaAQR22wEid94BQnjfAUZ54AEJeuEBCXviAQl84wEJfeQBCX7mAQl_6AEigAHpAUeBAewBCYIB7gEigwHvAUiEAfEBCYUB8gEJhgHzASKHAfYBSYgB9wFNiQH4AQiKAfkBCIsB-gEIjAH7AQiNAfwBCI4B_gEIjwGAAiKQAYECTpEBhAIIkgGGAiKTAYcCT5QBiQIIlQGKAgiWAYsCIpcBjgJQmAGPAlSZAZACB5oBkQIHmwGSAgecAZMCB50BlAIHngGWAgefAZgCIqABmQJVoQGbAgeiAZ0CIqMBngJWpAGfAgelAaACB6YBoQIiqQGkAleqAaUCXasBpgIQrAGnAhCtAagCEK4BqQIQrwGqAhCwAawCELEBrgIisgGvAl6zAbECELQBswIitQG0Al-2AbUCELcBtgIQuAG3AiK5AboCYLoBuwJkuwG8Ag-8Ab0CD70BvgIPvgG_Ag-_AcACD8ABwgIPwQHEAiLCAcUCZcMBxwIPxAHJAiLFAcoCZsYBywIPxwHMAg_IAc0CIskB0AJnygHRAmvLAdICEswB0wISzQHUAhLOAdUCEs8B1gIS0AHYAhLRAdoCItIB2wJs0wHdAhLUAd8CItUB4AJt1gHhAhLXAeICEtgB4wIi2QHmAm7aAecCctsB6AIO3AHpAg7dAeoCDt4B6wIO3wHsAg7gAe4CDuEB8AIi4gHxAnPjAfQCDuQB9gIi5QH3AnTmAfkCDucB-gIO6AH7AiLpAf4CdeoB_wJ76wGBAwzsAYIDDO0BhAMM7gGFAwzvAYYDDPABiAMM8QGKAyLyAYsDfPMBjQMM9AGPAyL1AZADffYBkQMM9wGSAwz4AZMDIvkBlgN--gGXA4IB-wGZAwX8AZoDBf0BnAMF_gGdAwX_AZ4DBYACoAMFgQKiAyKCAqMDgwGDAqUDBYQCpwMihQKoA4QBhgKpAwWHAqoDBYgCqwMiiQKuA4UBigKvA4kBiwKwAwaMArEDBo0CsgMGjgKzAwaPArQDBpACtgMGkQK4AyKSArkDigGTArsDBpQCvQMilQK-A4sBlgK_AwaXAsADBpgCwQMimQLEA4wBmgLFA5IBmwLGAxmcAscDGZ0CyAMZngLJAxmfAsoDGaACzAMZoQLOAyKiAs8DkwGjAtIDGaQC1AMipQLVA5QBpgLXAxmnAtgDGagC2QMiqQLcA5UBqgLdA5sBqwLfA5wBrALgA5wBrQLjA5wBrgLkA5wBrwLlA5wBsALnA5wBsQLpAyKyAuoDnQGzAuwDnAG0Au4DIrUC7wOeAbYC8AOcAbcC8QOcAbgC8gMiuQL1A58BugL2A6UBuwL3Axi8AvgDGL0C-QMYvgL6Axi_AvsDGMAC_QMYwQL_AyLCAoAEpgHDAoIEGMQChAQixQKFBKcBxgKGBBjHAocEGMgCiAQiyQKLBKgBygKMBK4BywKNBB3MAo4EHc0CjwQdzgKQBB3PApEEHdACkwQd0QKVBCLSApYErwHTApgEHdQCmgQi1QKbBLAB1gKcBB3XAp0EHdgCngQi2QKhBLEB2gKiBLcB2wKkBBvcAqUEG90CpwQb3gKoBBvfAqkEG-ACqwQb4QKtBCLiAq4EuAHjArAEG-QCsgQi5QKzBLkB5gK0BBvnArUEG-gCtgQi6QK5BLoB6gK6BMAB6wK7BBrsArwEGu0CvQQa7gK-BBrvAr8EGvACwQQa8QLDBCLyAsQEwQHzAsYEGvQCyAQi9QLJBMIB9gLKBBr3AssEGvgCzAQi-QLPBMMB-gLQBMcB-wLSBBX8AtMEFf0C1gQV_gLXBBX_AtgEFYAD2gQVgQPcBCKCA90EyAGDA98EFYQD4QQihQPiBMkBhgPjBBWHA-QEFYgD5QQiiQPoBMoBigPpBM4BiwPqBBSMA-sEFI0D7AQUjgPtBBSPA-4EFJAD8AQUkQPyBCKSA_MEzwGTA_UEFJQD9wQilQP4BNABlgP5BBSXA_oEFJgD-wQimQP-BNEBmgP_BNUBmwOBBdYBnAOCBdYBnQOFBdYBngOGBdYBnwOHBdYBoAOJBdYBoQOLBSKiA4wF1wGjA44F1gGkA5AFIqUDkQXYAaYDkgXWAacDkwXWAagDlAUiqQOXBdkBqgOYBd8BqwOZBQqsA5oFCq0DmwUKrgOcBQqvA50FCrADnwUKsQOhBSKyA6IF4AGzA6QFCrQDpgUitQOnBeEBtgOoBQq3A6kFCrgDqgUiuQOtBeIBugOuBegB"
 };
 async function decodeBase64AsWasm(wasmBase64) {
   const { Buffer: Buffer2 } = await import("buffer");
@@ -68,13 +68,17 @@ __export(prismaNamespace_exports, {
   AccountScalarFieldEnum: () => AccountScalarFieldEnum,
   AddressScalarFieldEnum: () => AddressScalarFieldEnum,
   AnyNull: () => AnyNull2,
+  BannerImageScalarFieldEnum: () => BannerImageScalarFieldEnum,
   BrandScalarFieldEnum: () => BrandScalarFieldEnum,
   CartItemScalarFieldEnum: () => CartItemScalarFieldEnum,
   CartScalarFieldEnum: () => CartScalarFieldEnum,
   CategoryScalarFieldEnum: () => CategoryScalarFieldEnum,
   CollectionScalarFieldEnum: () => CollectionScalarFieldEnum,
+  CouponScalarFieldEnum: () => CouponScalarFieldEnum,
+  CouponUsageScalarFieldEnum: () => CouponUsageScalarFieldEnum,
   DbNull: () => DbNull2,
   Decimal: () => Decimal2,
+  FeaturedCategoryScalarFieldEnum: () => FeaturedCategoryScalarFieldEnum,
   JsonNull: () => JsonNull2,
   JsonNullValueFilter: () => JsonNullValueFilter,
   JsonNullValueInput: () => JsonNullValueInput,
@@ -97,6 +101,7 @@ __export(prismaNamespace_exports, {
   ProductVariantScalarFieldEnum: () => ProductVariantScalarFieldEnum,
   QueryMode: () => QueryMode,
   SessionScalarFieldEnum: () => SessionScalarFieldEnum,
+  ShippingSettingsScalarFieldEnum: () => ShippingSettingsScalarFieldEnum,
   SortOrder: () => SortOrder,
   Sql: () => Sql2,
   TransactionIsolationLevel: () => TransactionIsolationLevel,
@@ -153,10 +158,15 @@ var ModelName = {
   Cart: "Cart",
   CartItem: "CartItem",
   Order: "Order",
+  ShippingSettings: "ShippingSettings",
   OrderItem: "OrderItem",
   Payment: "Payment",
+  Coupon: "Coupon",
+  CouponUsage: "CouponUsage",
   Collection: "Collection",
-  ProductCollection: "ProductCollection"
+  ProductCollection: "ProductCollection",
+  BannerImage: "BannerImage",
+  featuredCategory: "featuredCategory"
 };
 var TransactionIsolationLevel = runtime2.makeStrictEnum({
   ReadUncommitted: "ReadUncommitted",
@@ -335,6 +345,7 @@ var OrderScalarFieldEnum = {
   id: "id",
   orderNumber: "orderNumber",
   userId: "userId",
+  couponId: "couponId",
   status: "status",
   subtotal: "subtotal",
   discountTotal: "discountTotal",
@@ -351,6 +362,14 @@ var OrderScalarFieldEnum = {
   createdAt: "createdAt",
   updatedAt: "updatedAt",
   deletedAt: "deletedAt"
+};
+var ShippingSettingsScalarFieldEnum = {
+  id: "id",
+  insideDhakaFee: "insideDhakaFee",
+  outsideDhakaFee: "outsideDhakaFee",
+  isActive: "isActive",
+  createdAt: "createdAt",
+  updatedAt: "updatedAt"
 };
 var OrderItemScalarFieldEnum = {
   id: "id",
@@ -379,6 +398,32 @@ var PaymentScalarFieldEnum = {
   createdAt: "createdAt",
   updatedAt: "updatedAt"
 };
+var CouponScalarFieldEnum = {
+  id: "id",
+  code: "code",
+  description: "description",
+  discountType: "discountType",
+  discountValue: "discountValue",
+  minOrderAmount: "minOrderAmount",
+  maxDiscountAmount: "maxDiscountAmount",
+  usageLimit: "usageLimit",
+  usagePerUser: "usagePerUser",
+  usedCount: "usedCount",
+  startsAt: "startsAt",
+  expiresAt: "expiresAt",
+  isActive: "isActive",
+  isDeleted: "isDeleted",
+  deletedAt: "deletedAt",
+  createdAt: "createdAt",
+  updatedAt: "updatedAt"
+};
+var CouponUsageScalarFieldEnum = {
+  id: "id",
+  couponId: "couponId",
+  userId: "userId",
+  orderId: "orderId",
+  createdAt: "createdAt"
+};
 var CollectionScalarFieldEnum = {
   id: "id",
   name: "name",
@@ -393,6 +438,28 @@ var ProductCollectionScalarFieldEnum = {
   productId: "productId",
   collectionId: "collectionId",
   createdAt: "createdAt"
+};
+var BannerImageScalarFieldEnum = {
+  id: "id",
+  url: "url",
+  urlName: "urlName",
+  publicId: "publicId",
+  type: "type",
+  position: "position",
+  groupValue: "groupValue",
+  isDeleted: "isDeleted",
+  createdAt: "createdAt",
+  updatedAt: "updatedAt",
+  deletedAt: "deletedAt"
+};
+var FeaturedCategoryScalarFieldEnum = {
+  id: "id",
+  categoryId: "categoryId",
+  position: "position",
+  isDeleted: "isDeleted",
+  createdAt: "createdAt",
+  updatedAt: "updatedAt",
+  deletedAt: "deletedAt"
 };
 var SortOrder = {
   asc: "asc",
@@ -809,9 +876,9 @@ var notFound = (req, res) => {
 };
 
 // src/app/routes/index.ts
-import { Router as Router10 } from "express";
+import { Router as Router13 } from "express";
 
-// src/app/modules/auth/auth.routes.ts
+// src/app/modules/address/address.routes.ts
 import { Router } from "express";
 
 // src/app/middleware/auth.ts
@@ -910,218 +977,8 @@ var checkAuth = (...authRoles) => async (req, res, next) => {
   }
 };
 
-// src/app/modules/auth/auth.controller.ts
-import status9 from "http-status";
-
-// src/lib/auth.ts
-import { betterAuth } from "better-auth";
-import { prismaAdapter } from "better-auth/adapters/prisma";
-import { bearer } from "better-auth/plugins";
-import { emailOTP } from "better-auth/plugins/email-otp";
-
-// src/app/utils/email.ts
-import ejs from "ejs";
-import status7 from "http-status";
-import nodemailer from "nodemailer";
-import path2 from "path";
-var port = Number(envVars.EMAIL_SENDER.SMTP_PORT);
-var transporter = nodemailer.createTransport({
-  host: envVars.EMAIL_SENDER.SMTP_HOST,
-  secure: port === 465,
-  auth: {
-    user: envVars.EMAIL_SENDER.SMTP_USER,
-    pass: envVars.EMAIL_SENDER.SMTP_PASS
-  },
-  port: Number(envVars.EMAIL_SENDER.SMTP_PORT)
-});
-var sendEmail = async ({
-  subject,
-  templateData,
-  templateName,
-  to,
-  attachments
-}) => {
-  try {
-    const templatePath = path2.resolve(
-      process.cwd(),
-      `src/app/templates/${templateName}.ejs`
-    );
-    const html = await ejs.renderFile(templatePath, {
-      ...templateData,
-      subject
-    });
-    const info = await transporter.sendMail({
-      from: envVars.EMAIL_SENDER.SMTP_FROM,
-      to,
-      subject,
-      html,
-      attachments: attachments?.map((attachment) => ({
-        filename: attachment.filename,
-        content: attachment.content,
-        contentType: attachment.contentType
-      }))
-    });
-    console.log(`Email sent to ${to} : ${info.messageId}`);
-  } catch (error) {
-    console.log("Email Sending Error", error.message);
-    throw new AppError_default(
-      status7.INTERNAL_SERVER_ERROR,
-      "Failed to send email"
-    );
-  }
-};
-
-// src/lib/auth.ts
-var auth = betterAuth({
-  baseURL: envVars.BETTER_AUTH_URL,
-  secret: envVars.BETTER_AUTH_SECRET,
-  database: prismaAdapter(prisma, {
-    provider: "postgresql"
-    // or "mysql", "postgresql", ...etc
-  }),
-  emailAndPassword: {
-    enabled: true,
-    requireEmailVerification: true
-  },
-  socialProviders: {
-    google: {
-      clientId: envVars.GOOGLE_CLIENT_ID,
-      clientSecret: envVars.GOOGLE_CLIENT_SECRET
-    }
-  },
-  emailVerification: {
-    sendOnSignUp: true,
-    sendOnSignIn: true,
-    autoSignInAfterVerification: true
-  },
-  user: {
-    additionalFields: {
-      role: {
-        type: "string",
-        required: true,
-        defaultValue: UserRole.USER
-      },
-      status: {
-        type: "string",
-        required: true,
-        defaultValue: UserStatus.ACTIVE
-      },
-      needPasswordChange: {
-        type: "boolean",
-        required: true,
-        defaultValue: false
-      },
-      isDeleted: {
-        type: "boolean",
-        required: true,
-        defaultValue: false
-      },
-      deletedAt: {
-        type: "date",
-        required: false,
-        defaultValue: null
-      }
-    }
-  },
-  plugins: [
-    bearer(),
-    emailOTP({
-      overrideDefaultEmailVerification: true,
-      async sendVerificationOTP({ email, otp, type }) {
-        if (type === "email-verification") {
-          const user = await prisma.user.findUnique({
-            where: {
-              email
-            }
-          });
-          if (!user) {
-            console.error(
-              `User with email ${email} not found. Cannot send verification OTP.`
-            );
-            return;
-          }
-          if (user && user.role === UserRole.ADMIN) {
-            console.log(
-              `User with email ${email} is Admin. Skipping sending verification OTP.`
-            );
-            return;
-          }
-          if (user && !user.emailVerified) {
-            await sendEmail({
-              to: email,
-              subject: "Verify Email OTP",
-              templateName: "otp",
-              templateData: {
-                name: user.name,
-                otp
-              }
-            });
-          }
-        } else if (type === "forget-password") {
-          const user = await prisma.user.findUnique({
-            where: {
-              email
-            }
-          });
-          if (user) {
-            await sendEmail({
-              to: email,
-              subject: "Password Reset OTP",
-              templateName: "otp",
-              templateData: {
-                name: user.name,
-                otp
-              }
-            });
-          }
-        }
-      },
-      expiresIn: 2 * 60,
-      // 2 minutes in seconds
-      otpLength: 6
-    })
-  ],
-  session: {
-    expiresIn: 60 * 60 * 60 * 24,
-    // 1 day in seconds
-    updateAge: 60 * 60 * 60 * 24,
-    // 1 day in seconds
-    cookieCache: {
-      enabled: true,
-      maxAge: 60 * 60 * 60 * 24
-      // 1 day in seconds
-    }
-  },
-  redirectURLs: {
-    signIn: `${envVars.BETTER_AUTH_URL}/api/v1/auth/google/success`
-  },
-  trustedOrigins: [
-    process.env.BETTER_AUTH_URL || "http://localhost:5000",
-    envVars.FRONTEND_URL
-  ],
-  advanced: {
-    // disableCSRFCheck: true,
-    useSecureCookies: false,
-    cookies: {
-      state: {
-        attributes: {
-          sameSite: "none",
-          secure: true,
-          httpOnly: true,
-          path: "/"
-        }
-      },
-      sessionToken: {
-        attributes: {
-          sameSite: "none",
-          secure: true,
-          httpOnly: true,
-          path: "/"
-        }
-      }
-    }
-  }
-});
+// src/app/modules/address/address.controller.ts
+import status8 from "http-status";
 
 // src/app/shared/catchAsync.ts
 var catchAsync = (fn) => {
@@ -1145,610 +1002,8 @@ var sendResponse = (res, responseData) => {
   });
 };
 
-// src/app/utils/cookie.ts
-var setCookie = (res, key, value, options) => {
-  res.cookie(key, value, options);
-};
-var getCookie = (req, key) => {
-  return req.cookies[key];
-};
-var clearCookie = (res, key, options) => {
-  res.clearCookie(key, options);
-};
-var CookieUtils = {
-  setCookie,
-  getCookie,
-  clearCookie
-};
-
-// src/app/utils/token.ts
-var getAccessToken = (payload) => {
-  const accessToken = jwtUtils.createToken(
-    payload,
-    envVars.ACCESS_TOKEN_SECRET,
-    { expiresIn: envVars.ACCESS_TOKEN_EXPIRES_IN }
-  );
-  return accessToken;
-};
-var getRefreshToken = (payload) => {
-  const refreshToken = jwtUtils.createToken(
-    payload,
-    envVars.REFRESH_TOKEN_SECRET,
-    { expiresIn: envVars.REFRESH_TOKEN_EXPIRES_IN }
-  );
-  return refreshToken;
-};
-var setAccessTokenCookie = (res, token) => {
-  CookieUtils.setCookie(res, "accessToken", token, {
-    httpOnly: true,
-    secure: true,
-    sameSite: "none",
-    path: "/",
-    //1 day
-    maxAge: 60 * 60 * 24 * 1e3
-  });
-};
-var setRefreshTokenCookie = (res, token) => {
-  CookieUtils.setCookie(res, "refreshToken", token, {
-    httpOnly: true,
-    secure: true,
-    sameSite: "none",
-    path: "/",
-    //7d
-    maxAge: 60 * 60 * 24 * 1e3 * 7
-  });
-};
-var setBetterAuthSessionCookie = (res, token) => {
-  CookieUtils.setCookie(res, "better-auth.session_token", token, {
-    httpOnly: true,
-    secure: true,
-    sameSite: "none",
-    path: "/",
-    //1 day
-    maxAge: 60 * 60 * 24 * 1e3
-  });
-};
-var tokenUtils = {
-  getAccessToken,
-  getRefreshToken,
-  setAccessTokenCookie,
-  setRefreshTokenCookie,
-  setBetterAuthSessionCookie
-};
-
-// src/app/modules/auth/auth.service.ts
-import status8 from "http-status";
-var registerUser = async (payload) => {
-  const { name, email, password } = payload;
-  const isUserExist = await prisma.user.findUnique({
-    where: {
-      email
-    }
-  });
-  if (isUserExist) {
-    throw new AppError_default(status8.BAD_REQUEST, "User already exists");
-  }
-  const data = await auth.api.signUpEmail({
-    body: {
-      name,
-      email,
-      password
-    }
-  });
-  return data;
-};
-var verifyEmail = async (email, otp) => {
-  const result = await auth.api.verifyEmailOTP({
-    body: {
-      email,
-      otp
-    }
-  });
-  if (result.status && !result.user.emailVerified) {
-    await prisma.user.update({
-      where: {
-        email
-      },
-      data: {
-        emailVerified: true
-      }
-    });
-  }
-};
-var loginUser = async (payload) => {
-  const { email, password } = payload;
-  const data = await auth.api.signInEmail({
-    body: {
-      email,
-      password
-    }
-  });
-  if (data.user.status === UserStatus.BANNED) {
-    throw new AppError_default(status8.FORBIDDEN, "User is banned");
-  }
-  if (data.user.isDeleted || data.user.status === UserStatus.INACTIVE) {
-    throw new AppError_default(status8.NOT_FOUND, "User is deleted");
-  }
-  const accessToken = tokenUtils.getAccessToken({
-    userId: data.user.id,
-    role: data.user.role,
-    name: data.user.name,
-    email: data.user.email,
-    status: data.user.status,
-    isDeleted: data.user.isDeleted,
-    emailVerified: data.user.emailVerified
-  });
-  const refreshToken = tokenUtils.getRefreshToken({
-    userId: data.user.id,
-    role: data.user.role,
-    name: data.user.name,
-    email: data.user.email,
-    status: data.user.status,
-    isDeleted: data.user.isDeleted,
-    emailVerified: data.user.emailVerified
-  });
-  return {
-    ...data,
-    accessToken,
-    refreshToken
-  };
-};
-var getMe = async (user) => {
-  const isUserExists = await prisma.user.findUnique({
-    where: {
-      id: user.userId
-    },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      role: true
-    }
-  });
-  if (!isUserExists) {
-    throw new AppError_default(status8.NOT_FOUND, "User not found");
-  }
-  const { id, ...rest } = isUserExists;
-  const formattedData = { userId: id, ...rest };
-  return formattedData;
-};
-var getNewToken = async (refreshToken, sessionToken) => {
-  const isSessionTokenExists = await prisma.session.findUnique({
-    where: {
-      token: sessionToken
-    },
-    include: {
-      user: true
-    }
-  });
-  if (!isSessionTokenExists) {
-    throw new AppError_default(status8.UNAUTHORIZED, "Invalid session token");
-  }
-  const verifiedRefreshToken = jwtUtils.verifyToken(
-    refreshToken,
-    envVars.REFRESH_TOKEN_SECRET
-  );
-  if (!verifiedRefreshToken.success && verifiedRefreshToken.error) {
-    throw new AppError_default(status8.UNAUTHORIZED, "Invalid refresh token");
-  }
-  const data = verifiedRefreshToken.data;
-  const newAccessToken = tokenUtils.getAccessToken({
-    userId: data.userId,
-    role: data.role,
-    name: data.name,
-    email: data.email,
-    status: data.status,
-    isDeleted: data.isDeleted,
-    emailVerified: data.emailVerified
-  });
-  const newRefreshToken = tokenUtils.getRefreshToken({
-    userId: data.userId,
-    role: data.role,
-    name: data.name,
-    email: data.email,
-    status: data.status,
-    isDeleted: data.isDeleted,
-    emailVerified: data.emailVerified
-  });
-  const { token } = await prisma.session.update({
-    where: {
-      token: sessionToken
-    },
-    data: {
-      token: sessionToken,
-      expiresAt: new Date(Date.now() + 60 * 60 * 60 * 24 * 1e3),
-      updatedAt: /* @__PURE__ */ new Date()
-    }
-  });
-  return {
-    accessToken: newAccessToken,
-    refreshToken: newRefreshToken,
-    sessionToken: token
-  };
-};
-var changePassword = async (payload, sessionToken) => {
-  const session = await auth.api.getSession({
-    headers: new Headers({
-      Authorization: `Bearer ${sessionToken}`
-    })
-  });
-  if (!session) {
-    throw new AppError_default(status8.UNAUTHORIZED, "Invalid Session Token");
-  }
-  const { currentPassword, newPassword } = payload;
-  const result = await auth.api.changePassword({
-    body: {
-      currentPassword,
-      newPassword,
-      revokeOtherSessions: true
-    },
-    headers: new Headers({
-      Authorization: `Bearer ${sessionToken}`
-    })
-  });
-  if (session.user.needPasswordChange) {
-    await prisma.user.update({
-      where: {
-        id: session.user.id
-      },
-      data: {
-        needPasswordChange: false
-      }
-    });
-  }
-  const accessToken = tokenUtils.getAccessToken({
-    userId: session.user.id,
-    role: session.user.role,
-    name: session.user.name,
-    email: session.user.email,
-    status: session.user.status,
-    isDeleted: session.user.isDeleted,
-    emailVerified: session.user.emailVerified
-  });
-  const refreshToken = tokenUtils.getRefreshToken({
-    userId: session.user.id,
-    role: session.user.role,
-    name: session.user.name,
-    email: session.user.email,
-    status: session.user.status,
-    isDeleted: session.user.isDeleted,
-    emailVerified: session.user.emailVerified
-  });
-  return {
-    ...result,
-    accessToken,
-    refreshToken
-  };
-};
-var logoutUser = async (sessionToken) => {
-  const result = await auth.api.signOut({
-    headers: new Headers({
-      Authorization: `Bearer ${sessionToken}`
-    })
-  });
-  return result;
-};
-var forgetPassword = async (email) => {
-  const isUserExist = await prisma.user.findUnique({
-    where: {
-      email
-    }
-  });
-  if (!isUserExist) {
-    throw new AppError_default(status8.NOT_FOUND, "User not found");
-  }
-  if (!isUserExist.emailVerified) {
-    throw new AppError_default(status8.BAD_REQUEST, "Email not verified!");
-  }
-  if (isUserExist.isDeleted || isUserExist.status === UserStatus.INACTIVE) {
-    throw new AppError_default(status8.NOT_FOUND, "User not found");
-  }
-  await auth.api.requestPasswordResetEmailOTP({
-    body: { email }
-  });
-};
-var resetPassword = async (email, otp, newPassword) => {
-  const isUserExist = await prisma.user.findUnique({
-    where: {
-      email
-    }
-  });
-  if (!isUserExist) {
-    throw new AppError_default(status8.NOT_FOUND, "User not found");
-  }
-  if (!isUserExist.emailVerified) {
-    throw new AppError_default(status8.BAD_REQUEST, "Email not verified");
-  }
-  if (isUserExist.isDeleted || isUserExist.status === UserStatus.INACTIVE) {
-    throw new AppError_default(status8.NOT_FOUND, "User not found");
-  }
-  await auth.api.resetPasswordEmailOTP({
-    body: {
-      email,
-      otp,
-      password: newPassword
-    }
-  });
-  if (isUserExist.needPasswordChange) {
-    await prisma.user.update({
-      where: {
-        id: isUserExist.id
-      },
-      data: {
-        needPasswordChange: false
-      }
-    });
-  }
-  await prisma.session.deleteMany({
-    where: {
-      userId: isUserExist.id
-    }
-  });
-};
-var googleLoginSuccess = async (session) => {
-  const accessToken = tokenUtils.getAccessToken({
-    userId: session.user.id,
-    role: session.user.role,
-    name: session.user.name
-  });
-  const refreshToken = tokenUtils.getRefreshToken({
-    userId: session.user.id,
-    role: session.user.role,
-    name: session.user.name
-  });
-  return {
-    accessToken,
-    refreshToken
-  };
-};
-var AuthService = {
-  registerUser,
-  loginUser,
-  getMe,
-  getNewToken,
-  changePassword,
-  logoutUser,
-  forgetPassword,
-  resetPassword,
-  verifyEmail,
-  googleLoginSuccess
-};
-
-// src/app/modules/auth/auth.controller.ts
-var registerUser2 = catchAsync(async (req, res) => {
-  const payload = req.body;
-  const result = await AuthService.registerUser(payload);
-  sendResponse(res, {
-    httpStatusCode: status9.CREATED,
-    success: true,
-    message: "User registered successfully",
-    data: result
-  });
-});
-var loginUser2 = catchAsync(async (req, res) => {
-  const payload = req.body;
-  const result = await AuthService.loginUser(payload);
-  const { accessToken, refreshToken, token, ...rest } = result;
-  tokenUtils.setAccessTokenCookie(res, accessToken);
-  tokenUtils.setRefreshTokenCookie(res, refreshToken);
-  tokenUtils.setBetterAuthSessionCookie(res, token);
-  sendResponse(res, {
-    httpStatusCode: status9.OK,
-    success: true,
-    message: "User Logged in successfully",
-    data: {
-      token,
-      accessToken,
-      refreshToken,
-      ...rest
-    }
-  });
-});
-var verifyEmail2 = catchAsync(async (req, res) => {
-  const { email, otp } = req.body;
-  await AuthService.verifyEmail(email, otp);
-  sendResponse(res, {
-    httpStatusCode: status9.OK,
-    success: true,
-    message: "Email verified successfully"
-  });
-});
-var changePassword2 = catchAsync(async (req, res) => {
-  const payload = req.body;
-  const betterAuthSessionToken = req.cookies["__Secure-better-auth.session_token"] || req.cookies["better-auth.session_token"] || req.headers["x-session-token"] || // ✅ mobile sends this
-  payload.sessionToken || // ✅ or in body
-  null;
-  if (!betterAuthSessionToken) {
-    throw new AppError_default(status9.UNAUTHORIZED, "No session token found");
-  }
-  const { sessionToken: _, ...cleanPayload } = payload;
-  const result = await AuthService.changePassword(
-    cleanPayload,
-    betterAuthSessionToken
-  );
-  const { accessToken, refreshToken, token } = result;
-  tokenUtils.setAccessTokenCookie(res, accessToken);
-  tokenUtils.setRefreshTokenCookie(res, refreshToken);
-  tokenUtils.setBetterAuthSessionCookie(res, token);
-  sendResponse(res, {
-    httpStatusCode: status9.OK,
-    success: true,
-    message: "Password changed successfully",
-    data: result
-  });
-});
-var logoutUser2 = catchAsync(async (req, res) => {
-  const betterAuthSessionToken = req.cookies["better-auth.session_token"];
-  const result = await AuthService.logoutUser(betterAuthSessionToken);
-  CookieUtils.clearCookie(res, "accessToken", {
-    httpOnly: true,
-    secure: true,
-    sameSite: "none"
-  });
-  CookieUtils.clearCookie(res, "refreshToken", {
-    httpOnly: true,
-    secure: true,
-    sameSite: "none"
-  });
-  CookieUtils.clearCookie(res, "better-auth.session_token", {
-    httpOnly: true,
-    secure: true,
-    sameSite: "none"
-  });
-  sendResponse(res, {
-    httpStatusCode: status9.OK,
-    success: true,
-    message: "User logged out successfully",
-    data: result
-  });
-});
-var forgetPassword2 = catchAsync(async (req, res) => {
-  const { email } = req.body;
-  await AuthService.forgetPassword(email);
-  sendResponse(res, {
-    httpStatusCode: status9.OK,
-    success: true,
-    message: "Passwrd reset OTP sent to email successfully"
-  });
-});
-var resetPassword2 = catchAsync(async (req, res) => {
-  const { email, otp, newPassword } = req.body;
-  await AuthService.resetPassword(email, otp, newPassword);
-  sendResponse(res, {
-    httpStatusCode: status9.OK,
-    success: true,
-    message: "Password reset successfully"
-  });
-});
-var getMe2 = catchAsync(async (req, res) => {
-  const user = req.user;
-  console.log({ user });
-  const result = await AuthService.getMe(user);
-  sendResponse(res, {
-    httpStatusCode: status9.OK,
-    success: true,
-    message: "User profile fetched successfully",
-    data: result
-  });
-});
-var getNewToken2 = catchAsync(async (req, res) => {
-  const refreshToken = req.cookies.refreshToken;
-  const betterAuthSessionToken = req.cookies["better-auth.session_token"];
-  if (!refreshToken) {
-    throw new AppError_default(status9.UNAUTHORIZED, "Refresh token is missing");
-  }
-  const result = await AuthService.getNewToken(
-    refreshToken,
-    betterAuthSessionToken
-  );
-  const { accessToken, refreshToken: newRefreshToken, sessionToken } = result;
-  tokenUtils.setAccessTokenCookie(res, accessToken);
-  tokenUtils.setRefreshTokenCookie(res, newRefreshToken);
-  tokenUtils.setBetterAuthSessionCookie(res, sessionToken);
-  sendResponse(res, {
-    httpStatusCode: status9.OK,
-    success: true,
-    message: "New tokens generated successfully",
-    data: {
-      accessToken,
-      refreshToken: newRefreshToken,
-      sessionToken
-    }
-  });
-});
-var googleLogin = catchAsync((req, res) => {
-  const redirectPath = req.query.redirect || "/dashboard";
-  const encodedRedirectPath = encodeURIComponent(redirectPath);
-  const callbackURL = `${envVars.BETTER_AUTH_URL}/api/v1/auth/google/success?redirect=${encodedRedirectPath}`;
-  res.render("googleRedirect", {
-    callbackURL,
-    betterAuthUrl: envVars.BETTER_AUTH_URL
-  });
-});
-var googleLoginSuccess2 = catchAsync(async (req, res) => {
-  const redirectPath = req.query.redirect || "/dashboard";
-  const sessionToken = req.cookies["better-auth.session_token"];
-  if (!sessionToken) {
-    return res.redirect(`${envVars.FRONTEND_URL}/login?error=oauth_failed`);
-  }
-  const session = await auth.api.getSession({
-    headers: {
-      Cookie: `better-auth.session_token=${sessionToken}`
-    }
-  });
-  if (!session) {
-    return res.redirect(
-      `${envVars.FRONTEND_URL}/login?error=no_session_found`
-    );
-  }
-  if (session && !session.user) {
-    return res.redirect(
-      `${envVars.FRONTEND_URL}/login?error=no_user_found`
-    );
-  }
-  const result = await AuthService.googleLoginSuccess(session);
-  const { accessToken, refreshToken } = result;
-  tokenUtils.setAccessTokenCookie(res, accessToken);
-  tokenUtils.setRefreshTokenCookie(res, refreshToken);
-  const isValidRedirectPath = redirectPath.startsWith("/") && !redirectPath.startsWith("//");
-  const finalRedirectPath = isValidRedirectPath ? redirectPath : "/dashboard";
-  res.redirect(`${envVars.FRONTEND_URL}${finalRedirectPath}`);
-});
-var handleOAuthError = catchAsync((req, res) => {
-  const error = req.query.error || "oauth_failed";
-  res.redirect(`${envVars.FRONTEND_URL}/login?error=${error}`);
-});
-var AuthController = {
-  registerUser: registerUser2,
-  loginUser: loginUser2,
-  verifyEmail: verifyEmail2,
-  changePassword: changePassword2,
-  forgetPassword: forgetPassword2,
-  resetPassword: resetPassword2,
-  getMe: getMe2,
-  getNewToken: getNewToken2,
-  logoutUser: logoutUser2,
-  handleOAuthError,
-  googleLogin,
-  googleLoginSuccess: googleLoginSuccess2
-};
-
-// src/app/modules/auth/auth.routes.ts
-var router = Router();
-router.post("/register", AuthController.registerUser);
-router.post("/login", AuthController.loginUser);
-router.get(
-  "/me",
-  checkAuth(UserRole.ADMIN, UserRole.USER, UserRole.MODERATOR),
-  AuthController.getMe
-);
-router.post("/refresh-token", AuthController.getNewToken);
-router.post(
-  "/change-password",
-  checkAuth(UserRole.ADMIN, UserRole.USER, UserRole.MODERATOR),
-  AuthController.changePassword
-);
-router.post(
-  "/logout",
-  checkAuth(UserRole.ADMIN, UserRole.USER, UserRole.MODERATOR),
-  AuthController.logoutUser
-);
-router.post("/verify-email", AuthController.verifyEmail);
-router.post("/forget-password", AuthController.forgetPassword);
-router.post("/reset-password", AuthController.resetPassword);
-router.get("/login/google", AuthController.googleLogin);
-router.get("/google/success", AuthController.googleLoginSuccess);
-router.get("/oauth/error", AuthController.handleOAuthError);
-var AuthRoutes = router;
-
-// src/app/modules/address/address.routes.ts
-import { Router as Router2 } from "express";
-
-// src/app/modules/address/address.controller.ts
-import status11 from "http-status";
-
 // src/app/modules/address/address.services.ts
-import status10 from "http-status";
+import status7 from "http-status";
 var getAddresss = async (userId) => {
   const address = await prisma.address.findFirst({
     where: {
@@ -1757,7 +1012,7 @@ var getAddresss = async (userId) => {
     }
   });
   if (!address) {
-    throw new AppError_default(status10.NOT_FOUND, "Address not found");
+    throw new AppError_default(status7.NOT_FOUND, "Address not found");
   }
   return address;
 };
@@ -1768,7 +1023,7 @@ var createAddresss = async (userId, payload) => {
   });
   if (existingAddress && existingAddress.deletedAt === null) {
     throw new AppError_default(
-      status10.CONFLICT,
+      status7.CONFLICT,
       "Address already exists. Please update it instead."
     );
   }
@@ -1794,7 +1049,7 @@ var updateAddresss = async (userId, payload) => {
     }
   });
   if (!existingAddress) {
-    throw new AppError_default(status10.NOT_FOUND, "Address not found");
+    throw new AppError_default(status7.NOT_FOUND, "Address not found");
   }
   return prisma.address.update({
     where: { id: existingAddress.id },
@@ -1818,7 +1073,7 @@ var deleteAddresss = async (userId) => {
     }
   });
   if (!existingAddress) {
-    throw new AppError_default(status10.NOT_FOUND, "Address not found");
+    throw new AppError_default(status7.NOT_FOUND, "Address not found");
   }
   return prisma.address.delete({
     where: { id: existingAddress.id }
@@ -1855,11 +1110,11 @@ var updateAddressSchema = z2.object(addressFields).partial().refine((data) => Ob
 var getAddress = catchAsync(async (req, res) => {
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status11.NOT_FOUND, "User not found");
+    throw new AppError_default(status8.NOT_FOUND, "User not found");
   }
   const result = await AddressService.getAddresss(userId);
   sendResponse(res, {
-    httpStatusCode: status11.OK,
+    httpStatusCode: status8.OK,
     success: true,
     message: "Address retrieved successfully",
     data: result
@@ -1869,11 +1124,11 @@ var createAddress = catchAsync(async (req, res) => {
   const payload = createAddressSchema.parse(req.body);
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status11.NOT_FOUND, "User not found");
+    throw new AppError_default(status8.NOT_FOUND, "User not found");
   }
   const result = await AddressService.createAddresss(userId, payload);
   sendResponse(res, {
-    httpStatusCode: status11.CREATED,
+    httpStatusCode: status8.CREATED,
     success: true,
     message: "Address created successfully",
     data: result
@@ -1883,11 +1138,11 @@ var updateAddress = catchAsync(async (req, res) => {
   const payload = updateAddressSchema.parse(req.body);
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status11.NOT_FOUND, "User not found");
+    throw new AppError_default(status8.NOT_FOUND, "User not found");
   }
   const result = await AddressService.updateAddresss(userId, payload);
   sendResponse(res, {
-    httpStatusCode: status11.OK,
+    httpStatusCode: status8.OK,
     success: true,
     message: "Address updated successfully",
     data: result
@@ -1896,11 +1151,11 @@ var updateAddress = catchAsync(async (req, res) => {
 var deleteAddress = catchAsync(async (req, res) => {
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status11.NOT_FOUND, "User not found");
+    throw new AppError_default(status8.NOT_FOUND, "User not found");
   }
   const result = await AddressService.deleteAddresss(userId);
   sendResponse(res, {
-    httpStatusCode: status11.OK,
+    httpStatusCode: status8.OK,
     success: true,
     message: "Address deleted successfully",
     data: result
@@ -1914,34 +1169,34 @@ var AddressController = {
 };
 
 // src/app/modules/address/address.routes.ts
-var router2 = Router2();
-router2.get(
+var router = Router();
+router.get(
   "/",
   checkAuth(UserRole.USER, UserRole.ADMIN, UserRole.MODERATOR),
   AddressController.getAddress
 );
-router2.post(
+router.post(
   "/",
   checkAuth(UserRole.USER, UserRole.ADMIN, UserRole.MODERATOR),
   AddressController.createAddress
 );
-router2.patch(
+router.patch(
   "/",
   checkAuth(UserRole.USER, UserRole.ADMIN, UserRole.MODERATOR),
   AddressController.updateAddress
 );
-router2.delete(
+router.delete(
   "/",
   checkAuth(UserRole.USER, UserRole.ADMIN, UserRole.MODERATOR),
   AddressController.deleteAddress
 );
-var AddressRoutes = router2;
+var AddressRoutes = router;
 
 // src/app/modules/admin/admin.routes.ts
-import { Router as Router3 } from "express";
+import { Router as Router2 } from "express";
 
 // src/app/modules/admin/admin.controller.ts
-import status13 from "http-status";
+import status10 from "http-status";
 
 // src/app/utils/QueryBuilder.ts
 var QueryBuilder = class {
@@ -2360,8 +1615,8 @@ var addOrderItemImages = (items) => (items ?? []).map(({ variant: _variant, ...i
 }));
 
 // src/app/modules/orders/orders.service.ts
+import status9 from "http-status";
 import { randomUUID } from "crypto";
-import status12 from "http-status";
 var createOrder = async (userId, payload) => {
   return prisma.$transaction(async (transaction) => {
     const address = await transaction.address.findUnique({
@@ -2369,7 +1624,7 @@ var createOrder = async (userId, payload) => {
     });
     if (!address || address.deletedAt !== null) {
       throw new AppError_default(
-        status12.BAD_REQUEST,
+        status9.BAD_REQUEST,
         "Add a shipping address before placing an order."
       );
     }
@@ -2388,12 +1643,12 @@ var createOrder = async (userId, payload) => {
       }
     });
     if (!cart || cart.items.length === 0) {
-      throw new AppError_default(status12.BAD_REQUEST, "Your cart is empty.");
+      throw new AppError_default(status9.BAD_REQUEST, "Your cart is empty.");
     }
     for (const item of cart.items) {
       if (item.variant.isDeleted || item.variant.product.isDeleted || item.variant.product.status !== "ACTIVE") {
         throw new AppError_default(
-          status12.BAD_REQUEST,
+          status9.BAD_REQUEST,
           `${item.variant.product.name} is no longer available.`
         );
       }
@@ -2417,7 +1672,110 @@ var createOrder = async (userId, payload) => {
       (total, item) => total + item.totalPriceCents,
       0
     );
+    let couponId = null;
+    let couponCode2 = null;
+    let discountCents = 0;
+    if (payload.couponCode) {
+      const normalizedCode = payload.couponCode.trim().toUpperCase();
+      const coupon = await transaction.coupon.findFirst({
+        where: {
+          code: normalizedCode,
+          isActive: true,
+          isDeleted: false
+        }
+      });
+      if (!coupon) {
+        throw new AppError_default(status9.BAD_REQUEST, "Invalid coupon code.");
+      }
+      const now = /* @__PURE__ */ new Date();
+      if (now < coupon.startsAt || now > coupon.expiresAt) {
+        throw new AppError_default(
+          status9.BAD_REQUEST,
+          "This coupon is expired or not yet available."
+        );
+      }
+      if (coupon.usageLimit !== null && coupon.usedCount >= coupon.usageLimit) {
+        throw new AppError_default(
+          status9.BAD_REQUEST,
+          "This coupon usage limit has been reached."
+        );
+      }
+      if (coupon.minOrderAmount !== null && subtotalCents < Math.round(Number(coupon.minOrderAmount) * 100)) {
+        throw new AppError_default(
+          status9.BAD_REQUEST,
+          "Your order does not meet the minimum order amount."
+        );
+      }
+      if (coupon.usagePerUser !== null) {
+        const usageCount = await transaction.couponUsage.count({
+          where: {
+            couponId: coupon.id,
+            userId
+          }
+        });
+        if (usageCount >= coupon.usagePerUser) {
+          throw new AppError_default(
+            status9.BAD_REQUEST,
+            "You have already used this coupon the maximum number of times."
+          );
+        }
+      }
+      if (coupon.discountType === "PERCENTAGE") {
+        discountCents = Math.round(
+          subtotalCents * Number(coupon.discountValue) / 100
+        );
+        if (coupon.maxDiscountAmount !== null) {
+          const maxDiscountCents = Math.round(
+            Number(coupon.maxDiscountAmount) * 100
+          );
+          discountCents = Math.min(discountCents, maxDiscountCents);
+        }
+      } else {
+        discountCents = Math.round(Number(coupon.discountValue) * 100);
+      }
+      discountCents = Math.min(discountCents, subtotalCents);
+      couponId = coupon.id;
+      couponCode2 = coupon.code;
+      const couponUpdate = await transaction.coupon.updateMany({
+        where: {
+          id: coupon.id,
+          usedCount: coupon.usedCount,
+          isActive: true,
+          isDeleted: false
+        },
+        data: {
+          usedCount: {
+            increment: 1
+          }
+        }
+      });
+      if (couponUpdate.count !== 1) {
+        throw new AppError_default(
+          status9.CONFLICT,
+          "This coupon was just used or is no longer available. Please try again."
+        );
+      }
+    }
+    const shippingSettings = await transaction.shippingSettings.findFirst({
+      where: { isActive: true }
+    });
+    if (!shippingSettings) {
+      throw new AppError_default(
+        status9.INTERNAL_SERVER_ERROR,
+        "Shipping settings are not configured."
+      );
+    }
+    const isInsideDhaka = address.district.trim().toLowerCase() === "dhaka";
+    const shippingFeeCents = Math.round(
+      Number(
+        isInsideDhaka ? shippingSettings.insideDhakaFee : shippingSettings.outsideDhakaFee
+      ) * 100
+    );
+    const grandTotalCents = subtotalCents - discountCents + shippingFeeCents;
     const subtotal = subtotalCents / 100;
+    const shippingFee = shippingFeeCents / 100;
+    const discountTotal = discountCents / 100;
+    const grandTotal = grandTotalCents / 100;
     for (const item of cart.items) {
       const stockUpdate = await transaction.productVariant.updateMany({
         where: {
@@ -2431,7 +1789,7 @@ var createOrder = async (userId, payload) => {
       });
       if (stockUpdate.count !== 1) {
         throw new AppError_default(
-          status12.CONFLICT,
+          status9.CONFLICT,
           `Insufficient stock for ${item.variant.product.name}.`
         );
       }
@@ -2441,7 +1799,10 @@ var createOrder = async (userId, payload) => {
         orderNumber: `ORD-${randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase()}`,
         userId,
         subtotal,
-        grandTotal: subtotal,
+        shippingFee,
+        discountTotal,
+        tax: 0,
+        grandTotal,
         shippingName: address.fullName,
         shippingPhone: address.phone,
         shippingAddress: [
@@ -2458,7 +1819,7 @@ var createOrder = async (userId, payload) => {
         payments: {
           create: {
             method: payload.paymentMethod,
-            amount: subtotal
+            amount: grandTotal
           }
         }
       },
@@ -2473,7 +1834,9 @@ var createOrder = async (userId, payload) => {
                       include: {
                         images: {
                           where: { isDeleted: false },
-                          orderBy: { position: "asc" }
+                          orderBy: {
+                            position: "asc"
+                          }
                         }
                       }
                     }
@@ -2494,6 +1857,15 @@ var createOrder = async (userId, payload) => {
         payments: true
       }
     });
+    if (couponId) {
+      await transaction.couponUsage.create({
+        data: {
+          couponId,
+          userId,
+          orderId: order.id
+        }
+      });
+    }
     await transaction.cartItem.deleteMany({
       where: { cartId: cart.id }
     });
@@ -2589,7 +1961,7 @@ var getOrder = async (userId, orderId) => {
     }
   });
   if (!order) {
-    throw new AppError_default(status12.NOT_FOUND, "Order not found.");
+    throw new AppError_default(status9.NOT_FOUND, "Order not found.");
   }
   return {
     ...order,
@@ -2614,11 +1986,11 @@ var cancelOrder = async (userId, orderId) => {
       }
     });
     if (!order) {
-      throw new AppError_default(status12.NOT_FOUND, "Order not found.");
+      throw new AppError_default(status9.NOT_FOUND, "Order not found.");
     }
     if (order.status !== "PENDING") {
       throw new AppError_default(
-        status12.CONFLICT,
+        status9.CONFLICT,
         "Only pending orders can be cancelled."
       );
     }
@@ -2634,7 +2006,7 @@ var cancelOrder = async (userId, orderId) => {
     });
     if (cancelledPayments.count !== order.payments.length) {
       throw new AppError_default(
-        status12.CONFLICT,
+        status9.CONFLICT,
         "Orders with paid or processing payments cannot be cancelled."
       );
     }
@@ -2651,20 +2023,22 @@ var cancelOrder = async (userId, orderId) => {
     });
     if (cancelledOrder.count !== 1) {
       throw new AppError_default(
-        status12.CONFLICT,
+        status9.CONFLICT,
         "This order can no longer be cancelled."
       );
     }
     for (const item of order.items) {
-      const restoredVariant = await transaction.productVariant.updateMany({
-        where: { id: item.variantId },
-        data: {
-          stockQuantity: { increment: item.quantity }
+      const restoredVariant = await transaction.productVariant.updateMany(
+        {
+          where: { id: item.variantId },
+          data: {
+            stockQuantity: { increment: item.quantity }
+          }
         }
-      });
+      );
       if (restoredVariant.count !== 1) {
         throw new AppError_default(
-          status12.CONFLICT,
+          status9.CONFLICT,
           "Unable to restore inventory for this order."
         );
       }
@@ -2682,7 +2056,9 @@ var cancelOrder = async (userId, orderId) => {
                       include: {
                         images: {
                           where: { isDeleted: false },
-                          orderBy: { position: "asc" }
+                          orderBy: {
+                            position: "asc"
+                          }
                         }
                       }
                     }
@@ -3013,9 +2389,9 @@ var getDashboardStats = async () => {
     })
   ]);
   const orderCountsByStatus = Object.fromEntries(
-    Object.values(OrderStatus).map((status21) => [
-      status21,
-      groupedOrders.find((group) => group.status === status21)?._count._all ?? 0
+    Object.values(OrderStatus).map((status27) => [
+      status27,
+      groupedOrders.find((group) => group.status === status27)?._count._all ?? 0
     ])
   );
   return {
@@ -3064,7 +2440,7 @@ var getAllUsers2 = catchAsync(async (req, res) => {
     req.query
   );
   sendResponse(res, {
-    httpStatusCode: status13.OK,
+    httpStatusCode: status10.OK,
     success: true,
     message: "Users retrieved successfully.",
     data: result.data,
@@ -3079,7 +2455,7 @@ var updateUser2 = catchAsync(async (req, res) => {
     payload
   );
   sendResponse(res, {
-    httpStatusCode: status13.OK,
+    httpStatusCode: status10.OK,
     success: true,
     message: "User updated successfully.",
     data: result
@@ -3090,7 +2466,7 @@ var getAllOrders2 = catchAsync(async (req, res) => {
     req.query
   );
   sendResponse(res, {
-    httpStatusCode: status13.OK,
+    httpStatusCode: status10.OK,
     success: true,
     message: "Orders retrieved successfully.",
     data: result.data,
@@ -3104,7 +2480,7 @@ var updateOrderStatus2 = catchAsync(async (req, res) => {
     payload
   );
   sendResponse(res, {
-    httpStatusCode: status13.OK,
+    httpStatusCode: status10.OK,
     success: true,
     message: "Order status updated successfully.",
     data: result
@@ -3113,7 +2489,7 @@ var updateOrderStatus2 = catchAsync(async (req, res) => {
 var getDashboardStats2 = catchAsync(async (_req, res) => {
   const result = await AdminServices.getDashboardStats();
   sendResponse(res, {
-    httpStatusCode: status13.OK,
+    httpStatusCode: status10.OK,
     success: true,
     message: "Dashboard statistics retrieved successfully.",
     data: result
@@ -3128,16 +2504,828 @@ var AdminController = {
 };
 
 // src/app/modules/admin/admin.routes.ts
-var router3 = Router3();
-router3.use(checkAuth(UserRole.ADMIN));
-router3.get("/users", AdminController.getAllUsers);
-router3.patch("/users/:userId", AdminController.updateUser);
-router3.get("/orders", AdminController.getAllOrders);
-router3.patch("/orders/:orderId/status", AdminController.updateOrderStatus);
-router3.get("/dashboard", AdminController.getDashboardStats);
-var AdminRoutes = router3;
+var router2 = Router2();
+router2.use(checkAuth(UserRole.ADMIN));
+router2.get("/users", AdminController.getAllUsers);
+router2.patch("/users/:userId", AdminController.updateUser);
+router2.get("/orders", AdminController.getAllOrders);
+router2.patch("/orders/:orderId/status", AdminController.updateOrderStatus);
+router2.get("/dashboard", AdminController.getDashboardStats);
+var AdminRoutes = router2;
 
-// src/app/modules/brand/brand.routes.ts
+// src/app/modules/auth/auth.routes.ts
+import { Router as Router3 } from "express";
+
+// src/app/modules/auth/auth.controller.ts
+import status13 from "http-status";
+
+// src/lib/auth.ts
+import { betterAuth } from "better-auth";
+import { prismaAdapter } from "better-auth/adapters/prisma";
+import { bearer } from "better-auth/plugins";
+import { emailOTP } from "better-auth/plugins/email-otp";
+
+// src/app/utils/email.ts
+import ejs from "ejs";
+import status11 from "http-status";
+import nodemailer from "nodemailer";
+import path2 from "path";
+var port = Number(envVars.EMAIL_SENDER.SMTP_PORT);
+var transporter = nodemailer.createTransport({
+  host: envVars.EMAIL_SENDER.SMTP_HOST,
+  secure: port === 465,
+  auth: {
+    user: envVars.EMAIL_SENDER.SMTP_USER,
+    pass: envVars.EMAIL_SENDER.SMTP_PASS
+  },
+  port: Number(envVars.EMAIL_SENDER.SMTP_PORT)
+});
+var sendEmail = async ({
+  subject,
+  templateData,
+  templateName,
+  to,
+  attachments
+}) => {
+  try {
+    const templatePath = path2.resolve(
+      process.cwd(),
+      `src/app/templates/${templateName}.ejs`
+    );
+    const html = await ejs.renderFile(templatePath, {
+      ...templateData,
+      subject
+    });
+    const info = await transporter.sendMail({
+      from: envVars.EMAIL_SENDER.SMTP_FROM,
+      to,
+      subject,
+      html,
+      attachments: attachments?.map((attachment) => ({
+        filename: attachment.filename,
+        content: attachment.content,
+        contentType: attachment.contentType
+      }))
+    });
+    console.log(`Email sent to ${to} : ${info.messageId}`);
+  } catch (error) {
+    console.log("Email Sending Error", error.message);
+    throw new AppError_default(
+      status11.INTERNAL_SERVER_ERROR,
+      "Failed to send email"
+    );
+  }
+};
+
+// src/lib/auth.ts
+var auth = betterAuth({
+  baseURL: envVars.BETTER_AUTH_URL,
+  secret: envVars.BETTER_AUTH_SECRET,
+  database: prismaAdapter(prisma, {
+    provider: "postgresql"
+    // or "mysql", "postgresql", ...etc
+  }),
+  emailAndPassword: {
+    enabled: true,
+    requireEmailVerification: true
+  },
+  socialProviders: {
+    google: {
+      clientId: envVars.GOOGLE_CLIENT_ID,
+      clientSecret: envVars.GOOGLE_CLIENT_SECRET
+    }
+  },
+  emailVerification: {
+    sendOnSignUp: true,
+    sendOnSignIn: true,
+    autoSignInAfterVerification: true
+  },
+  user: {
+    additionalFields: {
+      role: {
+        type: "string",
+        required: true,
+        defaultValue: UserRole.USER
+      },
+      status: {
+        type: "string",
+        required: true,
+        defaultValue: UserStatus.ACTIVE
+      },
+      needPasswordChange: {
+        type: "boolean",
+        required: true,
+        defaultValue: false
+      },
+      isDeleted: {
+        type: "boolean",
+        required: true,
+        defaultValue: false
+      },
+      deletedAt: {
+        type: "date",
+        required: false,
+        defaultValue: null
+      }
+    }
+  },
+  plugins: [
+    bearer(),
+    emailOTP({
+      overrideDefaultEmailVerification: true,
+      async sendVerificationOTP({ email, otp, type }) {
+        if (type === "email-verification") {
+          const user = await prisma.user.findUnique({
+            where: {
+              email
+            }
+          });
+          if (!user) {
+            console.error(
+              `User with email ${email} not found. Cannot send verification OTP.`
+            );
+            return;
+          }
+          if (user && user.role === UserRole.ADMIN) {
+            console.log(
+              `User with email ${email} is Admin. Skipping sending verification OTP.`
+            );
+            return;
+          }
+          if (user && !user.emailVerified) {
+            await sendEmail({
+              to: email,
+              subject: "Verify Email OTP",
+              templateName: "otp",
+              templateData: {
+                name: user.name,
+                otp
+              }
+            });
+          }
+        } else if (type === "forget-password") {
+          const user = await prisma.user.findUnique({
+            where: {
+              email
+            }
+          });
+          if (user) {
+            await sendEmail({
+              to: email,
+              subject: "Password Reset OTP",
+              templateName: "otp",
+              templateData: {
+                name: user.name,
+                otp
+              }
+            });
+          }
+        }
+      },
+      expiresIn: 2 * 60,
+      // 2 minutes in seconds
+      otpLength: 6
+    })
+  ],
+  session: {
+    expiresIn: 60 * 60 * 60 * 24,
+    // 1 day in seconds
+    updateAge: 60 * 60 * 60 * 24,
+    // 1 day in seconds
+    cookieCache: {
+      enabled: true,
+      maxAge: 60 * 60 * 60 * 24
+      // 1 day in seconds
+    }
+  },
+  redirectURLs: {
+    signIn: `${envVars.BETTER_AUTH_URL}/api/v1/auth/google/success`
+  },
+  trustedOrigins: [
+    process.env.BETTER_AUTH_URL || "http://localhost:5000",
+    envVars.FRONTEND_URL
+  ],
+  advanced: {
+    // disableCSRFCheck: true,
+    useSecureCookies: false,
+    cookies: {
+      state: {
+        attributes: {
+          sameSite: "none",
+          secure: true,
+          httpOnly: true,
+          path: "/"
+        }
+      },
+      sessionToken: {
+        attributes: {
+          sameSite: "none",
+          secure: true,
+          httpOnly: true,
+          path: "/"
+        }
+      }
+    }
+  }
+});
+
+// src/app/utils/cookie.ts
+var setCookie = (res, key, value, options) => {
+  res.cookie(key, value, options);
+};
+var getCookie = (req, key) => {
+  return req.cookies[key];
+};
+var clearCookie = (res, key, options) => {
+  res.clearCookie(key, options);
+};
+var CookieUtils = {
+  setCookie,
+  getCookie,
+  clearCookie
+};
+
+// src/app/utils/token.ts
+var getAccessToken = (payload) => {
+  const accessToken = jwtUtils.createToken(
+    payload,
+    envVars.ACCESS_TOKEN_SECRET,
+    { expiresIn: envVars.ACCESS_TOKEN_EXPIRES_IN }
+  );
+  return accessToken;
+};
+var getRefreshToken = (payload) => {
+  const refreshToken = jwtUtils.createToken(
+    payload,
+    envVars.REFRESH_TOKEN_SECRET,
+    { expiresIn: envVars.REFRESH_TOKEN_EXPIRES_IN }
+  );
+  return refreshToken;
+};
+var setAccessTokenCookie = (res, token) => {
+  CookieUtils.setCookie(res, "accessToken", token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: "/",
+    //1 day
+    maxAge: 60 * 60 * 24 * 1e3
+  });
+};
+var setRefreshTokenCookie = (res, token) => {
+  CookieUtils.setCookie(res, "refreshToken", token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: "/",
+    //7d
+    maxAge: 60 * 60 * 24 * 1e3 * 7
+  });
+};
+var setBetterAuthSessionCookie = (res, token) => {
+  CookieUtils.setCookie(res, "better-auth.session_token", token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: "/",
+    //1 day
+    maxAge: 60 * 60 * 24 * 1e3
+  });
+};
+var tokenUtils = {
+  getAccessToken,
+  getRefreshToken,
+  setAccessTokenCookie,
+  setRefreshTokenCookie,
+  setBetterAuthSessionCookie
+};
+
+// src/app/modules/auth/auth.service.ts
+import status12 from "http-status";
+var registerUser = async (payload) => {
+  const { name, email, password } = payload;
+  const isUserExist = await prisma.user.findUnique({
+    where: {
+      email
+    }
+  });
+  if (isUserExist) {
+    throw new AppError_default(status12.BAD_REQUEST, "User already exists");
+  }
+  const data = await auth.api.signUpEmail({
+    body: {
+      name,
+      email,
+      password
+    }
+  });
+  return data;
+};
+var verifyEmail = async (email, otp) => {
+  const result = await auth.api.verifyEmailOTP({
+    body: {
+      email,
+      otp
+    }
+  });
+  if (result.status && !result.user.emailVerified) {
+    await prisma.user.update({
+      where: {
+        email
+      },
+      data: {
+        emailVerified: true
+      }
+    });
+  }
+};
+var loginUser = async (payload) => {
+  const { email, password } = payload;
+  const data = await auth.api.signInEmail({
+    body: {
+      email,
+      password
+    }
+  });
+  if (data.user.status === UserStatus.BANNED) {
+    throw new AppError_default(status12.FORBIDDEN, "User is banned");
+  }
+  if (data.user.isDeleted || data.user.status === UserStatus.INACTIVE) {
+    throw new AppError_default(status12.NOT_FOUND, "User is deleted");
+  }
+  const accessToken = tokenUtils.getAccessToken({
+    userId: data.user.id,
+    role: data.user.role,
+    name: data.user.name,
+    email: data.user.email,
+    status: data.user.status,
+    isDeleted: data.user.isDeleted,
+    emailVerified: data.user.emailVerified
+  });
+  const refreshToken = tokenUtils.getRefreshToken({
+    userId: data.user.id,
+    role: data.user.role,
+    name: data.user.name,
+    email: data.user.email,
+    status: data.user.status,
+    isDeleted: data.user.isDeleted,
+    emailVerified: data.user.emailVerified
+  });
+  return {
+    ...data,
+    accessToken,
+    refreshToken
+  };
+};
+var getMe = async (user) => {
+  const isUserExists = await prisma.user.findUnique({
+    where: {
+      id: user.userId
+    },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true
+    }
+  });
+  if (!isUserExists) {
+    throw new AppError_default(status12.NOT_FOUND, "User not found");
+  }
+  const { id, ...rest } = isUserExists;
+  const formattedData = { userId: id, ...rest };
+  return formattedData;
+};
+var getNewToken = async (refreshToken, sessionToken) => {
+  const isSessionTokenExists = await prisma.session.findUnique({
+    where: {
+      token: sessionToken
+    },
+    include: {
+      user: true
+    }
+  });
+  if (!isSessionTokenExists) {
+    throw new AppError_default(status12.UNAUTHORIZED, "Invalid session token");
+  }
+  const verifiedRefreshToken = jwtUtils.verifyToken(
+    refreshToken,
+    envVars.REFRESH_TOKEN_SECRET
+  );
+  if (!verifiedRefreshToken.success && verifiedRefreshToken.error) {
+    throw new AppError_default(status12.UNAUTHORIZED, "Invalid refresh token");
+  }
+  const data = verifiedRefreshToken.data;
+  const newAccessToken = tokenUtils.getAccessToken({
+    userId: data.userId,
+    role: data.role,
+    name: data.name,
+    email: data.email,
+    status: data.status,
+    isDeleted: data.isDeleted,
+    emailVerified: data.emailVerified
+  });
+  const newRefreshToken = tokenUtils.getRefreshToken({
+    userId: data.userId,
+    role: data.role,
+    name: data.name,
+    email: data.email,
+    status: data.status,
+    isDeleted: data.isDeleted,
+    emailVerified: data.emailVerified
+  });
+  const { token } = await prisma.session.update({
+    where: {
+      token: sessionToken
+    },
+    data: {
+      token: sessionToken,
+      expiresAt: new Date(Date.now() + 60 * 60 * 60 * 24 * 1e3),
+      updatedAt: /* @__PURE__ */ new Date()
+    }
+  });
+  return {
+    accessToken: newAccessToken,
+    refreshToken: newRefreshToken,
+    sessionToken: token
+  };
+};
+var changePassword = async (payload, sessionToken) => {
+  const session = await auth.api.getSession({
+    headers: new Headers({
+      Authorization: `Bearer ${sessionToken}`
+    })
+  });
+  if (!session) {
+    throw new AppError_default(status12.UNAUTHORIZED, "Invalid Session Token");
+  }
+  const { currentPassword, newPassword } = payload;
+  const result = await auth.api.changePassword({
+    body: {
+      currentPassword,
+      newPassword,
+      revokeOtherSessions: true
+    },
+    headers: new Headers({
+      Authorization: `Bearer ${sessionToken}`
+    })
+  });
+  if (session.user.needPasswordChange) {
+    await prisma.user.update({
+      where: {
+        id: session.user.id
+      },
+      data: {
+        needPasswordChange: false
+      }
+    });
+  }
+  const accessToken = tokenUtils.getAccessToken({
+    userId: session.user.id,
+    role: session.user.role,
+    name: session.user.name,
+    email: session.user.email,
+    status: session.user.status,
+    isDeleted: session.user.isDeleted,
+    emailVerified: session.user.emailVerified
+  });
+  const refreshToken = tokenUtils.getRefreshToken({
+    userId: session.user.id,
+    role: session.user.role,
+    name: session.user.name,
+    email: session.user.email,
+    status: session.user.status,
+    isDeleted: session.user.isDeleted,
+    emailVerified: session.user.emailVerified
+  });
+  return {
+    ...result,
+    accessToken,
+    refreshToken
+  };
+};
+var logoutUser = async (sessionToken) => {
+  const result = await auth.api.signOut({
+    headers: new Headers({
+      Authorization: `Bearer ${sessionToken}`
+    })
+  });
+  return result;
+};
+var forgetPassword = async (email) => {
+  const isUserExist = await prisma.user.findUnique({
+    where: {
+      email
+    }
+  });
+  if (!isUserExist) {
+    throw new AppError_default(status12.NOT_FOUND, "User not found");
+  }
+  if (!isUserExist.emailVerified) {
+    throw new AppError_default(status12.BAD_REQUEST, "Email not verified!");
+  }
+  if (isUserExist.isDeleted || isUserExist.status === UserStatus.INACTIVE) {
+    throw new AppError_default(status12.NOT_FOUND, "User not found");
+  }
+  await auth.api.requestPasswordResetEmailOTP({
+    body: { email }
+  });
+};
+var resetPassword = async (email, otp, newPassword) => {
+  const isUserExist = await prisma.user.findUnique({
+    where: {
+      email
+    }
+  });
+  if (!isUserExist) {
+    throw new AppError_default(status12.NOT_FOUND, "User not found");
+  }
+  if (!isUserExist.emailVerified) {
+    throw new AppError_default(status12.BAD_REQUEST, "Email not verified");
+  }
+  if (isUserExist.isDeleted || isUserExist.status === UserStatus.INACTIVE) {
+    throw new AppError_default(status12.NOT_FOUND, "User not found");
+  }
+  await auth.api.resetPasswordEmailOTP({
+    body: {
+      email,
+      otp,
+      password: newPassword
+    }
+  });
+  if (isUserExist.needPasswordChange) {
+    await prisma.user.update({
+      where: {
+        id: isUserExist.id
+      },
+      data: {
+        needPasswordChange: false
+      }
+    });
+  }
+  await prisma.session.deleteMany({
+    where: {
+      userId: isUserExist.id
+    }
+  });
+};
+var googleLoginSuccess = async (session) => {
+  const accessToken = tokenUtils.getAccessToken({
+    userId: session.user.id,
+    role: session.user.role,
+    name: session.user.name
+  });
+  const refreshToken = tokenUtils.getRefreshToken({
+    userId: session.user.id,
+    role: session.user.role,
+    name: session.user.name
+  });
+  return {
+    accessToken,
+    refreshToken
+  };
+};
+var AuthService = {
+  registerUser,
+  loginUser,
+  getMe,
+  getNewToken,
+  changePassword,
+  logoutUser,
+  forgetPassword,
+  resetPassword,
+  verifyEmail,
+  googleLoginSuccess
+};
+
+// src/app/modules/auth/auth.controller.ts
+var registerUser2 = catchAsync(async (req, res) => {
+  const payload = req.body;
+  const result = await AuthService.registerUser(payload);
+  sendResponse(res, {
+    httpStatusCode: status13.CREATED,
+    success: true,
+    message: "User registered successfully",
+    data: result
+  });
+});
+var loginUser2 = catchAsync(async (req, res) => {
+  const payload = req.body;
+  const result = await AuthService.loginUser(payload);
+  const { accessToken, refreshToken, token, ...rest } = result;
+  tokenUtils.setAccessTokenCookie(res, accessToken);
+  tokenUtils.setRefreshTokenCookie(res, refreshToken);
+  tokenUtils.setBetterAuthSessionCookie(res, token);
+  sendResponse(res, {
+    httpStatusCode: status13.OK,
+    success: true,
+    message: "User Logged in successfully",
+    data: {
+      token,
+      accessToken,
+      refreshToken,
+      ...rest
+    }
+  });
+});
+var verifyEmail2 = catchAsync(async (req, res) => {
+  const { email, otp } = req.body;
+  await AuthService.verifyEmail(email, otp);
+  sendResponse(res, {
+    httpStatusCode: status13.OK,
+    success: true,
+    message: "Email verified successfully"
+  });
+});
+var changePassword2 = catchAsync(async (req, res) => {
+  const payload = req.body;
+  const betterAuthSessionToken = req.cookies["__Secure-better-auth.session_token"] || req.cookies["better-auth.session_token"] || req.headers["x-session-token"] || // ✅ mobile sends this
+  payload.sessionToken || // ✅ or in body
+  null;
+  if (!betterAuthSessionToken) {
+    throw new AppError_default(status13.UNAUTHORIZED, "No session token found");
+  }
+  const { sessionToken: _, ...cleanPayload } = payload;
+  const result = await AuthService.changePassword(
+    cleanPayload,
+    betterAuthSessionToken
+  );
+  const { accessToken, refreshToken, token } = result;
+  tokenUtils.setAccessTokenCookie(res, accessToken);
+  tokenUtils.setRefreshTokenCookie(res, refreshToken);
+  tokenUtils.setBetterAuthSessionCookie(res, token);
+  sendResponse(res, {
+    httpStatusCode: status13.OK,
+    success: true,
+    message: "Password changed successfully",
+    data: result
+  });
+});
+var logoutUser2 = catchAsync(async (req, res) => {
+  const betterAuthSessionToken = req.cookies["better-auth.session_token"];
+  const result = await AuthService.logoutUser(betterAuthSessionToken);
+  CookieUtils.clearCookie(res, "accessToken", {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none"
+  });
+  CookieUtils.clearCookie(res, "refreshToken", {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none"
+  });
+  CookieUtils.clearCookie(res, "better-auth.session_token", {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none"
+  });
+  sendResponse(res, {
+    httpStatusCode: status13.OK,
+    success: true,
+    message: "User logged out successfully",
+    data: result
+  });
+});
+var forgetPassword2 = catchAsync(async (req, res) => {
+  const { email } = req.body;
+  await AuthService.forgetPassword(email);
+  sendResponse(res, {
+    httpStatusCode: status13.OK,
+    success: true,
+    message: "Passwrd reset OTP sent to email successfully"
+  });
+});
+var resetPassword2 = catchAsync(async (req, res) => {
+  const { email, otp, newPassword } = req.body;
+  await AuthService.resetPassword(email, otp, newPassword);
+  sendResponse(res, {
+    httpStatusCode: status13.OK,
+    success: true,
+    message: "Password reset successfully"
+  });
+});
+var getMe2 = catchAsync(async (req, res) => {
+  const user = req.user;
+  console.log({ user });
+  const result = await AuthService.getMe(user);
+  sendResponse(res, {
+    httpStatusCode: status13.OK,
+    success: true,
+    message: "User profile fetched successfully",
+    data: result
+  });
+});
+var getNewToken2 = catchAsync(async (req, res) => {
+  const refreshToken = req.cookies.refreshToken;
+  const betterAuthSessionToken = req.cookies["better-auth.session_token"];
+  if (!refreshToken) {
+    throw new AppError_default(status13.UNAUTHORIZED, "Refresh token is missing");
+  }
+  const result = await AuthService.getNewToken(
+    refreshToken,
+    betterAuthSessionToken
+  );
+  const { accessToken, refreshToken: newRefreshToken, sessionToken } = result;
+  tokenUtils.setAccessTokenCookie(res, accessToken);
+  tokenUtils.setRefreshTokenCookie(res, newRefreshToken);
+  tokenUtils.setBetterAuthSessionCookie(res, sessionToken);
+  sendResponse(res, {
+    httpStatusCode: status13.OK,
+    success: true,
+    message: "New tokens generated successfully",
+    data: {
+      accessToken,
+      refreshToken: newRefreshToken,
+      sessionToken
+    }
+  });
+});
+var googleLogin = catchAsync((req, res) => {
+  const redirectPath = req.query.redirect || "/dashboard";
+  const encodedRedirectPath = encodeURIComponent(redirectPath);
+  const callbackURL = `${envVars.BETTER_AUTH_URL}/api/v1/auth/google/success?redirect=${encodedRedirectPath}`;
+  res.render("googleRedirect", {
+    callbackURL,
+    betterAuthUrl: envVars.BETTER_AUTH_URL
+  });
+});
+var googleLoginSuccess2 = catchAsync(async (req, res) => {
+  const redirectPath = req.query.redirect || "/dashboard";
+  const sessionToken = req.cookies["better-auth.session_token"];
+  if (!sessionToken) {
+    return res.redirect(`${envVars.FRONTEND_URL}/login?error=oauth_failed`);
+  }
+  const session = await auth.api.getSession({
+    headers: {
+      Cookie: `better-auth.session_token=${sessionToken}`
+    }
+  });
+  if (!session) {
+    return res.redirect(
+      `${envVars.FRONTEND_URL}/login?error=no_session_found`
+    );
+  }
+  if (session && !session.user) {
+    return res.redirect(
+      `${envVars.FRONTEND_URL}/login?error=no_user_found`
+    );
+  }
+  const result = await AuthService.googleLoginSuccess(session);
+  const { accessToken, refreshToken } = result;
+  tokenUtils.setAccessTokenCookie(res, accessToken);
+  tokenUtils.setRefreshTokenCookie(res, refreshToken);
+  const isValidRedirectPath = redirectPath.startsWith("/") && !redirectPath.startsWith("//");
+  const finalRedirectPath = isValidRedirectPath ? redirectPath : "/dashboard";
+  res.redirect(`${envVars.FRONTEND_URL}${finalRedirectPath}`);
+});
+var handleOAuthError = catchAsync((req, res) => {
+  const error = req.query.error || "oauth_failed";
+  res.redirect(`${envVars.FRONTEND_URL}/login?error=${error}`);
+});
+var AuthController = {
+  registerUser: registerUser2,
+  loginUser: loginUser2,
+  verifyEmail: verifyEmail2,
+  changePassword: changePassword2,
+  forgetPassword: forgetPassword2,
+  resetPassword: resetPassword2,
+  getMe: getMe2,
+  getNewToken: getNewToken2,
+  logoutUser: logoutUser2,
+  handleOAuthError,
+  googleLogin,
+  googleLoginSuccess: googleLoginSuccess2
+};
+
+// src/app/modules/auth/auth.routes.ts
+var router3 = Router3();
+router3.post("/register", AuthController.registerUser);
+router3.post("/login", AuthController.loginUser);
+router3.get(
+  "/me",
+  checkAuth(UserRole.ADMIN, UserRole.USER, UserRole.MODERATOR),
+  AuthController.getMe
+);
+router3.post("/refresh-token", AuthController.getNewToken);
+router3.post(
+  "/change-password",
+  checkAuth(UserRole.ADMIN, UserRole.USER, UserRole.MODERATOR),
+  AuthController.changePassword
+);
+router3.post(
+  "/logout",
+  checkAuth(UserRole.ADMIN, UserRole.USER, UserRole.MODERATOR),
+  AuthController.logoutUser
+);
+router3.post("/verify-email", AuthController.verifyEmail);
+router3.post("/forget-password", AuthController.forgetPassword);
+router3.post("/reset-password", AuthController.resetPassword);
+router3.get("/login/google", AuthController.googleLogin);
+router3.get("/google/success", AuthController.googleLoginSuccess);
+router3.get("/oauth/error", AuthController.handleOAuthError);
+var AuthRoutes = router3;
+
+// src/app/modules/banner/banner.routes.ts
 import { Router as Router4 } from "express";
 
 // src/app/middleware/upload.ts
@@ -3146,7 +3334,7 @@ var upload = multer({
   storage: multer.memoryStorage()
 });
 
-// src/app/modules/brand/brand.controller.ts
+// src/app/modules/banner/banner.controller.ts
 import status14 from "http-status";
 
 // src/services/cloudinary/cloudinary.service.ts
@@ -3210,6 +3398,9 @@ var CloudinaryFolders = {
   category: {
     categoryImg: `${ROOT}/categories/categoryImg`
   },
+  banner: {
+    bannerImage: `${ROOT}/banners/bannerImages`
+  },
   student: {
     profile: `${ROOT}/students/profile`,
     studentSign: `${ROOT}/students/studentSign`,
@@ -3222,6 +3413,199 @@ var CloudinaryFolders = {
   }
   // add more as your project grows
 };
+
+// src/app/modules/banner/banner.services.ts
+var getBannerImages = async () => {
+  return await prisma.bannerImage.findMany({
+    where: { isDeleted: false },
+    orderBy: { position: "asc" },
+    select: {
+      id: true,
+      url: true,
+      position: true
+    }
+  });
+};
+var createBanner = async (files) => {
+  const bannerFiles = files?.bannerImages ?? [];
+  if (bannerFiles.length === 0) {
+    throw new AppError_default(400, "At least one banner image is required.");
+  }
+  const lastBannerImage = await prisma.bannerImage.findFirst({
+    where: { isDeleted: false },
+    orderBy: { position: "desc" },
+    select: { position: true }
+  });
+  const firstPosition = (lastBannerImage?.position ?? -1) + 1;
+  const uploadedImages = [];
+  try {
+    for (const [index, file] of bannerFiles.entries()) {
+      const uploaded = await cloudinary_service_default.upload(file, {
+        folder: CloudinaryFolders.banner.bannerImage
+      });
+      uploadedImages.push({
+        file,
+        position: firstPosition + index,
+        secureUrl: uploaded.secure_url,
+        publicId: uploaded.public_id
+      });
+    }
+    return await prisma.$transaction(
+      uploadedImages.map(
+        ({ file, position, secureUrl, publicId }) => prisma.bannerImage.create({
+          data: {
+            url: secureUrl,
+            urlName: file.originalname,
+            publicId,
+            type: file.mimetype,
+            position
+          }
+        })
+      )
+    );
+  } catch (error) {
+    await Promise.all(
+      uploadedImages.map(
+        ({ publicId }) => cloudinary_service_default.delete(publicId)
+      )
+    );
+    throw error;
+  }
+};
+var updateBannerPositions = async (positions) => {
+  const bannerImages = await prisma.bannerImage.findMany({
+    orderBy: { position: "asc" }
+  });
+  if (positions.length !== bannerImages.length) {
+    throw new AppError_default(
+      400,
+      "Provide one position for each existing banner image."
+    );
+  }
+  const updates = bannerImages.map((bannerImage, index) => {
+    const position = positions[index];
+    if (position === void 0) {
+      throw new AppError_default(
+        400,
+        "Provide one position for each existing banner image."
+      );
+    }
+    return prisma.bannerImage.update({
+      where: { id: bannerImage.id },
+      data: { position }
+    });
+  });
+  await prisma.$transaction(updates);
+};
+var deleteBannerImage = async (bannerImageId) => {
+  const bannerImage = await prisma.bannerImage.findUnique({
+    where: { id: bannerImageId }
+  });
+  if (!bannerImage) {
+    throw new AppError_default(404, "Banner image not found.");
+  }
+  await cloudinary_service_default.delete(bannerImage.publicId);
+  await prisma.bannerImage.delete({
+    where: { id: bannerImageId }
+  });
+  const remainingBannerImages = await prisma.bannerImage.findMany({
+    orderBy: { position: "asc" }
+  });
+  await prisma.$transaction(
+    remainingBannerImages.map(
+      (image, position) => prisma.bannerImage.update({
+        where: { id: image.id },
+        data: { position }
+      })
+    )
+  );
+};
+var bannerService = {
+  getBannerImages,
+  createBanner,
+  updateBannerPositions,
+  deleteBannerImage
+};
+
+// src/app/modules/banner/banner.validation.ts
+import z4 from "zod";
+var updateBannerPositionsSchema = z4.object({
+  positions: z4.array(z4.coerce.number().int().min(0))
+});
+
+// src/app/modules/banner/banner.controller.ts
+var getBannerImages2 = catchAsync(async (req, res) => {
+  const result = await bannerService.getBannerImages();
+  sendResponse(res, {
+    httpStatusCode: status14.OK,
+    success: true,
+    message: "Banner images fetched successfully",
+    data: result
+  });
+});
+var createBanner2 = catchAsync(async (req, res) => {
+  const files = req.files;
+  const result = await bannerService.createBanner(files);
+  sendResponse(res, {
+    httpStatusCode: status14.CREATED,
+    success: true,
+    message: "Banner images created successfully",
+    data: result
+  });
+});
+var updateBannerPositions2 = catchAsync(
+  async (req, res) => {
+    const { positions } = updateBannerPositionsSchema.parse(req.body);
+    await bannerService.updateBannerPositions(positions);
+    sendResponse(res, {
+      httpStatusCode: status14.OK,
+      success: true,
+      message: "Banner image positions updated successfully"
+    });
+  }
+);
+var deleteBannerImage2 = catchAsync(async (req, res) => {
+  const { bannerImageId } = req.params;
+  await bannerService.deleteBannerImage(bannerImageId);
+  sendResponse(res, {
+    httpStatusCode: status14.OK,
+    success: true,
+    message: "Banner image deleted successfully"
+  });
+});
+var BannerController = {
+  getBannerImages: getBannerImages2,
+  createBanner: createBanner2,
+  updateBannerPositions: updateBannerPositions2,
+  deleteBannerImage: deleteBannerImage2
+};
+
+// src/app/modules/banner/banner.routes.ts
+var router4 = Router4();
+router4.get("/", BannerController.getBannerImages);
+router4.patch(
+  "/positions",
+  checkAuth(UserRole.ADMIN),
+  BannerController.updateBannerPositions
+);
+router4.post(
+  "/",
+  checkAuth(UserRole.ADMIN),
+  upload.fields([{ name: "bannerImages" }]),
+  BannerController.createBanner
+);
+router4.delete(
+  "/:bannerImageId",
+  checkAuth(UserRole.ADMIN),
+  BannerController.deleteBannerImage
+);
+var BannerRoutes = router4;
+
+// src/app/modules/brand/brand.routes.ts
+import { Router as Router5 } from "express";
+
+// src/app/modules/brand/brand.controller.ts
+import status15 from "http-status";
 
 // src/app/modules/brand/brand.constant.ts
 var brandSearchableFields = ["name", "slug"];
@@ -3465,16 +3849,16 @@ var BrandServices = {
 };
 
 // src/app/modules/brand/brand.validation.ts
-import { z as z4 } from "zod";
-var createBrandSchema = z4.object({
-  name: z4.string().trim().min(1, "Brand name is required"),
-  slug: z4.string().trim().min(1, "Brand slug is required"),
-  description: z4.string().optional()
+import { z as z5 } from "zod";
+var createBrandSchema = z5.object({
+  name: z5.string().trim().min(1, "Brand name is required"),
+  slug: z5.string().trim().min(1, "Brand slug is required"),
+  description: z5.string().optional()
 });
-var updateBrandSchema = z4.object({
-  name: z4.string().trim().optional(),
-  slug: z4.string().trim().optional(),
-  description: z4.string().optional()
+var updateBrandSchema = z5.object({
+  name: z5.string().trim().optional(),
+  slug: z5.string().trim().optional(),
+  description: z5.string().optional()
 });
 
 // src/app/modules/brand/brand.controller.ts
@@ -3482,7 +3866,7 @@ var getAllBrand2 = catchAsync(async (req, res) => {
   const query = req.query;
   const result = await BrandServices.getAllBrand(query);
   sendResponse(res, {
-    httpStatusCode: status14.OK,
+    httpStatusCode: status15.OK,
     success: true,
     message: "Brands fetched successfully",
     data: result.data,
@@ -3493,7 +3877,7 @@ var getDeletedBrands2 = catchAsync(async (req, res) => {
   const query = req.query;
   const result = await BrandServices.getDeletedBrands(query);
   sendResponse(res, {
-    httpStatusCode: status14.OK,
+    httpStatusCode: status15.OK,
     success: true,
     message: "Deleted Brands fetched successfully",
     data: result.data,
@@ -3504,7 +3888,7 @@ var getBrandById = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await BrandServices.getBrandbyId(id);
   sendResponse(res, {
-    httpStatusCode: status14.OK,
+    httpStatusCode: status15.OK,
     success: true,
     message: "Brand by Id fetched successfully",
     data: result
@@ -3515,7 +3899,7 @@ var createBrand2 = catchAsync(async (req, res) => {
   const files = req.files;
   const result = await BrandServices.createBrand(payload, files);
   sendResponse(res, {
-    httpStatusCode: status14.OK,
+    httpStatusCode: status15.OK,
     success: true,
     message: "Brand created successfully",
     data: result
@@ -3531,7 +3915,7 @@ var updateBrand2 = catchAsync(async (req, res) => {
     files
   );
   sendResponse(res, {
-    httpStatusCode: status14.OK,
+    httpStatusCode: status15.OK,
     success: true,
     message: "Brand updated successfully",
     data: result
@@ -3541,7 +3925,7 @@ var deleteBrand2 = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await BrandServices.deleteBrand(id);
   sendResponse(res, {
-    httpStatusCode: status14.OK,
+    httpStatusCode: status15.OK,
     success: true,
     message: "Brand deleted successfully",
     data: result
@@ -3551,7 +3935,7 @@ var restoreBrand2 = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await BrandServices.restoreBrand(id);
   sendResponse(res, {
-    httpStatusCode: status14.OK,
+    httpStatusCode: status15.OK,
     success: true,
     message: "Brand restored successfully",
     data: result
@@ -3568,11 +3952,11 @@ var BrandController = {
 };
 
 // src/app/modules/brand/brand.routes.ts
-var router4 = Router4();
-router4.get("/", BrandController.getAllBrand);
-router4.get("/deleted", BrandController.getDeletedBrands);
-router4.get("/:id", BrandController.getBrandById);
-router4.post(
+var router5 = Router5();
+router5.get("/", BrandController.getAllBrand);
+router5.get("/deleted", BrandController.getDeletedBrands);
+router5.get("/:id", BrandController.getBrandById);
+router5.post(
   "/",
   checkAuth(UserRole.ADMIN),
   upload.fields([
@@ -3583,7 +3967,7 @@ router4.post(
   ]),
   BrandController.createBrand
 );
-router4.patch(
+router5.patch(
   "/:id",
   checkAuth(UserRole.ADMIN),
   upload.fields([
@@ -3594,22 +3978,22 @@ router4.patch(
   ]),
   BrandController.updateBrand
 );
-router4.delete("/:id", checkAuth(UserRole.ADMIN), BrandController.deleteBrand);
-router4.patch(
+router5.delete("/:id", checkAuth(UserRole.ADMIN), BrandController.deleteBrand);
+router5.patch(
   "/restore/:id",
   checkAuth(UserRole.ADMIN),
   BrandController.restoreBrand
 );
-var BrandRoutes = router4;
+var BrandRoutes = router5;
 
 // src/app/modules/cart/cart.routes.ts
-import { Router as Router5 } from "express";
+import { Router as Router6 } from "express";
 
 // src/app/modules/cart/cart.controller.ts
-import status16 from "http-status";
+import status17 from "http-status";
 
 // src/app/modules/cart/cart.services.ts
-import status15 from "http-status";
+import status16 from "http-status";
 var getCart = async (userId) => {
   const cart = await prisma.cart.findUnique({
     where: { userId },
@@ -3691,7 +4075,7 @@ var addItem = async (userId, payload) => {
     }
   });
   if (!variant) {
-    throw new AppError_default(status15.NOT_FOUND, "Product not available.");
+    throw new AppError_default(status16.NOT_FOUND, "Product not available.");
   }
   const cart = await prisma.cart.upsert({
     where: { userId },
@@ -3704,7 +4088,7 @@ var addItem = async (userId, payload) => {
   const newQuantity = (existing?.quantity ?? 0) + quantity;
   if (newQuantity > variant.stockQuantity) {
     throw new AppError_default(
-      status15.BAD_REQUEST,
+      status16.BAD_REQUEST,
       `Only ${variant.stockQuantity} left in stock.`
     );
   }
@@ -3721,11 +4105,11 @@ var updateItemQuantity = async (userId, itemId, quantity) => {
     include: { variant: true }
   });
   if (!item) {
-    throw new AppError_default(status15.NOT_FOUND, "Cart item not found.");
+    throw new AppError_default(status16.NOT_FOUND, "Cart item not found.");
   }
   if (quantity > item.variant.stockQuantity) {
     throw new AppError_default(
-      status15.BAD_REQUEST,
+      status16.BAD_REQUEST,
       `Only ${item.variant.stockQuantity} left in stock.`
     );
   }
@@ -3740,7 +4124,7 @@ var removeItem = async (userId, itemId) => {
     where: { id: itemId, cart: { userId } }
   });
   if (count === 0) {
-    throw new AppError_default(status15.NOT_FOUND, "Cart item not found.");
+    throw new AppError_default(status16.NOT_FOUND, "Cart item not found.");
   }
   return getCart(userId);
 };
@@ -3759,24 +4143,24 @@ var CartServices = {
 };
 
 // src/app/modules/cart/cart.validation.ts
-import { z as z5 } from "zod";
-var addItemSchema = z5.object({
-  variantId: z5.string().min(1, "variantId is required"),
-  quantity: z5.number().int().min(1)
+import { z as z6 } from "zod";
+var addItemSchema = z6.object({
+  variantId: z6.string().min(1, "variantId is required"),
+  quantity: z6.number().int().min(1)
 });
-var updateQuantitySchema = z5.object({
-  quantity: z5.number().int().min(1)
+var updateQuantitySchema = z6.object({
+  quantity: z6.number().int().min(1)
 });
 
 // src/app/modules/cart/cart.controller.ts
 var getCart2 = catchAsync(async (req, res) => {
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status16.NOT_FOUND, "User Not found");
+    throw new AppError_default(status17.NOT_FOUND, "User Not found");
   }
   const result = await CartServices.getCart(userId);
   sendResponse(res, {
-    httpStatusCode: status16.OK,
+    httpStatusCode: status17.OK,
     success: true,
     message: "Cart retrieved successfully",
     data: result
@@ -3786,11 +4170,11 @@ var addItem2 = catchAsync(async (req, res) => {
   const payload = addItemSchema.parse(req.body);
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status16.NOT_FOUND, "User Not found");
+    throw new AppError_default(status17.NOT_FOUND, "User Not found");
   }
   const result = await CartServices.addItem(userId, payload);
   sendResponse(res, {
-    httpStatusCode: status16.CREATED,
+    httpStatusCode: status17.CREATED,
     success: true,
     message: "Item added to cart",
     data: result
@@ -3801,7 +4185,7 @@ var updateItemQuantity2 = catchAsync(async (req, res) => {
   const { quantity } = updateQuantitySchema.parse(req.body);
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status16.NOT_FOUND, "User Not found");
+    throw new AppError_default(status17.NOT_FOUND, "User Not found");
   }
   const result = await CartServices.updateItemQuantity(
     userId,
@@ -3809,7 +4193,7 @@ var updateItemQuantity2 = catchAsync(async (req, res) => {
     quantity
   );
   sendResponse(res, {
-    httpStatusCode: status16.OK,
+    httpStatusCode: status17.OK,
     success: true,
     message: "Cart item updated",
     data: result
@@ -3819,11 +4203,11 @@ var removeItem2 = catchAsync(async (req, res) => {
   const { itemId } = req.params;
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status16.NOT_FOUND, "User Not found");
+    throw new AppError_default(status17.NOT_FOUND, "User Not found");
   }
   const result = await CartServices.removeItem(userId, itemId);
   sendResponse(res, {
-    httpStatusCode: status16.OK,
+    httpStatusCode: status17.OK,
     success: true,
     message: "Item removed from cart",
     data: result
@@ -3832,11 +4216,11 @@ var removeItem2 = catchAsync(async (req, res) => {
 var clearCart2 = catchAsync(async (req, res) => {
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status16.NOT_FOUND, "User Not found");
+    throw new AppError_default(status17.NOT_FOUND, "User Not found");
   }
   const result = await CartServices.clearCart(userId);
   sendResponse(res, {
-    httpStatusCode: status16.OK,
+    httpStatusCode: status17.OK,
     success: true,
     message: "Cart cleared",
     data: result
@@ -3851,39 +4235,39 @@ var CartControllers = {
 };
 
 // src/app/modules/cart/cart.routes.ts
-var router5 = Router5();
-router5.get(
+var router6 = Router6();
+router6.get(
   "/",
   checkAuth(UserRole.USER, UserRole.ADMIN, UserRole.MODERATOR),
   CartControllers.getCart
 );
-router5.post(
+router6.post(
   "/items",
   checkAuth(UserRole.ADMIN, UserRole.USER, UserRole.MODERATOR),
   CartControllers.addItem
 );
-router5.patch(
+router6.patch(
   "/items/:itemId",
   checkAuth(UserRole.USER, UserRole.ADMIN, UserRole.MODERATOR),
   CartControllers.updateItemQuantity
 );
-router5.delete(
+router6.delete(
   "/items/:itemId",
   checkAuth(UserRole.USER, UserRole.ADMIN, UserRole.MODERATOR),
   CartControllers.removeItem
 );
-router5.delete(
+router6.delete(
   "/",
   checkAuth(UserRole.USER, UserRole.ADMIN, UserRole.MODERATOR),
   CartControllers.clearCart
 );
-var CartRoutes = router5;
+var CartRoutes = router6;
 
 // src/app/modules/categories/categories.routes.ts
-import { Router as Router6 } from "express";
+import { Router as Router7 } from "express";
 
 // src/app/modules/categories/categories.controller.ts
-import status17 from "http-status";
+import status18 from "http-status";
 
 // src/app/modules/categories/categories.constant.ts
 var categorySearchableFields = [
@@ -4021,6 +4405,76 @@ var getDeletedCategories = async (query) => {
   }).execute();
   return result;
 };
+var getDeletedFeaturedCategories = async () => {
+  const deletedFeaturedCategories = await prisma.featuredCategory.findMany({
+    where: {
+      isDeleted: true,
+      category: {
+        is: {
+          isDeleted: false
+        }
+      }
+    },
+    orderBy: {
+      position: "asc"
+    },
+    select: {
+      id: true,
+      categoryId: true,
+      position: true,
+      category: {
+        select: {
+          name: true,
+          slug: true,
+          imageUrl: true
+        }
+      }
+    }
+  });
+  return deletedFeaturedCategories.map((featuredCategory) => ({
+    id: featuredCategory.id,
+    categoryId: featuredCategory.categoryId,
+    position: featuredCategory.position,
+    name: featuredCategory.category.name,
+    slug: featuredCategory.category.slug,
+    imageUrl: featuredCategory.category.imageUrl
+  }));
+};
+var getFeaturedCategories = async () => {
+  const featuredCategories = await prisma.featuredCategory.findMany({
+    where: {
+      isDeleted: false,
+      category: {
+        is: {
+          isDeleted: false
+        }
+      }
+    },
+    orderBy: {
+      position: "asc"
+    },
+    select: {
+      id: true,
+      position: true,
+      category: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          imageUrl: true
+        }
+      }
+    }
+  });
+  return featuredCategories.map((featuredCategory) => ({
+    id: featuredCategory.id,
+    categoryId: featuredCategory.category.id,
+    position: featuredCategory.position,
+    name: featuredCategory.category.name,
+    slug: featuredCategory.category.slug,
+    imageUrl: featuredCategory.category.imageUrl
+  }));
+};
 var createCategory = async (payload, files) => {
   const { parentId, slug, name } = payload;
   const categoryImgFile = files?.categoryImg?.[0];
@@ -4077,6 +4531,44 @@ var createCategory = async (payload, files) => {
     );
     throw error;
   }
+};
+var createFeaturedCategory = async (categoryId) => {
+  const existingFeaturedCategories = await prisma.featuredCategory.findMany({
+    where: {
+      categoryId: {
+        in: categoryId
+      },
+      isDeleted: false
+    }
+  });
+  if (existingFeaturedCategories.length > 0) {
+    const existingCategoryIds = existingFeaturedCategories.map(
+      (fc) => fc.categoryId
+    );
+    throw new AppError_default(
+      409,
+      `Featured categories already exist for category IDs: ${existingCategoryIds.join(
+        ", "
+      )}`
+    );
+  }
+  const lastPosition = await prisma.featuredCategory.findFirst({
+    where: { isDeleted: false },
+    orderBy: { position: "desc" },
+    select: { position: true }
+  });
+  const firstPosition = (lastPosition?.position ?? -1) + 1;
+  const featuredCategoriesData = categoryId.map((id, index) => ({
+    categoryId: id,
+    position: firstPosition + index
+  }));
+  return await prisma.$transaction(
+    featuredCategoriesData.map(
+      (data) => prisma.featuredCategory.create({
+        data
+      })
+    )
+  );
 };
 var updateCategory = async (id, payload, files) => {
   const { name, slug, parentId } = payload;
@@ -4156,6 +4648,32 @@ var updateCategory = async (id, payload, files) => {
   }
   return updatedCategory;
 };
+var updateFeaturedCategoryPositions = async (positions) => {
+  const featuredCategories = await prisma.featuredCategory.findMany({
+    where: { isDeleted: false },
+    orderBy: { position: "asc" }
+  });
+  if (positions.length !== featuredCategories.length) {
+    throw new AppError_default(
+      400,
+      "Provide one position for each existing featured category."
+    );
+  }
+  const updates = featuredCategories.map((featuredCategory, index) => {
+    const position = positions[index];
+    if (position === void 0) {
+      throw new AppError_default(
+        400,
+        "Provide one position for each existing featured category."
+      );
+    }
+    return prisma.featuredCategory.update({
+      where: { id: featuredCategory.id },
+      data: { position }
+    });
+  });
+  await prisma.$transaction(updates);
+};
 var deleteCategory = async (id) => {
   const existingCategory = await prisma.category.findFirst({
     where: { id }
@@ -4165,6 +4683,25 @@ var deleteCategory = async (id) => {
   }
   const result = await prisma.category.update({
     where: { id },
+    data: {
+      isDeleted: true,
+      deletedAt: /* @__PURE__ */ new Date()
+    }
+  });
+  return result;
+};
+var deleteFeaturedCategory = async (categoryId) => {
+  const existingFeaturedCategory = await prisma.featuredCategory.findFirst({
+    where: {
+      categoryId,
+      isDeleted: false
+    }
+  });
+  if (!existingFeaturedCategory) {
+    throw new AppError_default(404, "Featured category not found");
+  }
+  const result = await prisma.featuredCategory.update({
+    where: { id: existingFeaturedCategory.id },
     data: {
       isDeleted: true,
       deletedAt: /* @__PURE__ */ new Date()
@@ -4191,27 +4728,54 @@ var restoreCategory = async (id) => {
   });
   return result;
 };
+var restoreFeaturedCategory = async (categoryId) => {
+  const existingFeaturedCategory = await prisma.featuredCategory.findFirst({
+    where: {
+      categoryId
+    }
+  });
+  if (!existingFeaturedCategory) {
+    throw new AppError_default(404, "Featured category not found");
+  }
+  if (!existingFeaturedCategory.isDeleted) {
+    throw new AppError_default(400, "Featured category is already Active");
+  }
+  const result = await prisma.featuredCategory.update({
+    where: { id: existingFeaturedCategory.id },
+    data: {
+      isDeleted: false,
+      deletedAt: null
+    }
+  });
+  return result;
+};
 var CategoryService = {
   getAllCategory,
   getCategoryById,
   getDeletedCategories,
+  getDeletedFeaturedCategories,
+  getFeaturedCategories,
   createCategory,
+  createFeaturedCategory,
   updateCategory,
+  updateFeaturedCategoryPositions,
   deleteCategory,
-  restoreCategory
+  deleteFeaturedCategory,
+  restoreCategory,
+  restoreFeaturedCategory
 };
 
 // src/app/modules/categories/categories.validation.ts
-import { z as z6 } from "zod";
-var createCategorySchema = z6.object({
-  name: z6.string().trim().min(1, "Category name is required"),
-  slug: z6.string().trim().min(1, "Category slug is required"),
-  parentId: z6.string().optional()
+import { z as z7 } from "zod";
+var createCategorySchema = z7.object({
+  name: z7.string().trim().min(1, "Category name is required"),
+  slug: z7.string().trim().min(1, "Category slug is required"),
+  parentId: z7.string().optional()
 });
-var updateCategorySchema = z6.object({
-  name: z6.string().trim().optional(),
-  slug: z6.string().trim().optional(),
-  parentId: z6.string().optional()
+var updateCategorySchema = z7.object({
+  name: z7.string().trim().optional(),
+  slug: z7.string().trim().optional(),
+  parentId: z7.string().optional()
 });
 
 // src/app/modules/categories/categories.controller.ts
@@ -4219,18 +4783,29 @@ var getAllCategory2 = catchAsync(async (req, res) => {
   const query = req.query;
   const result = await CategoryService.getAllCategory(query);
   sendResponse(res, {
-    httpStatusCode: status17.OK,
+    httpStatusCode: status18.OK,
     success: true,
     message: "Categories fetched successfully",
     data: result.data,
     meta: result.meta
   });
 });
+var getFeaturedCategories2 = catchAsync(
+  async (req, res) => {
+    const result = await CategoryService.getFeaturedCategories();
+    sendResponse(res, {
+      httpStatusCode: status18.OK,
+      success: true,
+      message: "Featured Categories fetched successfully",
+      data: result
+    });
+  }
+);
 var getCategoryById2 = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await CategoryService.getCategoryById(id);
   sendResponse(res, {
-    httpStatusCode: status17.OK,
+    httpStatusCode: status18.OK,
     success: true,
     message: "Category by Id fetched successfully",
     data: result
@@ -4242,24 +4817,54 @@ var getDeletedCategories2 = catchAsync(async (req, res) => {
     query
   );
   sendResponse(res, {
-    httpStatusCode: status17.OK,
+    httpStatusCode: status18.OK,
     success: true,
     message: "Deleted Categories fetched successfully",
     data: result.data,
     meta: result.meta
   });
 });
+var getDeletedFeaturedCategories2 = catchAsync(
+  async (req, res) => {
+    const result = await CategoryService.getDeletedFeaturedCategories();
+    sendResponse(res, {
+      httpStatusCode: status18.OK,
+      success: true,
+      message: "Deleted Featured Categories fetched successfully",
+      data: result
+    });
+  }
+);
 var createCategory2 = catchAsync(async (req, res) => {
   const payload = createCategorySchema.parse(JSON.parse(req.body.data));
   const files = req.files;
   const result = await CategoryService.createCategory(payload, files);
   sendResponse(res, {
-    httpStatusCode: status17.CREATED,
+    httpStatusCode: status18.CREATED,
     success: true,
     message: "Category Created successfully",
     data: result
   });
 });
+var createFeaturedCategory2 = catchAsync(
+  async (req, res) => {
+    const payload = req.body.categoryId;
+    if (!payload || !Array.isArray(payload) || payload.length === 0) {
+      return sendResponse(res, {
+        httpStatusCode: status18.BAD_REQUEST,
+        success: false,
+        message: "Invalid payload. Please provide an array of category IDs."
+      });
+    }
+    const result = await CategoryService.createFeaturedCategory(payload);
+    sendResponse(res, {
+      httpStatusCode: status18.CREATED,
+      success: true,
+      message: "Featured Category Created successfully",
+      data: result
+    });
+  }
+);
 var updateCategory2 = catchAsync(async (req, res) => {
   const { id } = req.params;
   const payload = updateCategorySchema.parse(JSON.parse(req.body.data));
@@ -4270,84 +4875,162 @@ var updateCategory2 = catchAsync(async (req, res) => {
     files
   );
   sendResponse(res, {
-    httpStatusCode: status17.OK,
+    httpStatusCode: status18.OK,
     success: true,
     message: "Category Updated Successfully",
     data: result
   });
 });
+var updateBannerPositions3 = catchAsync(
+  async (req, res) => {
+    const { positions } = req.body;
+    if (!Array.isArray(positions)) {
+      return sendResponse(res, {
+        httpStatusCode: status18.BAD_REQUEST,
+        success: false,
+        message: "Invalid payload. Please provide an array of positions."
+      });
+    }
+    await CategoryService.updateFeaturedCategoryPositions(positions);
+    sendResponse(res, {
+      httpStatusCode: status18.OK,
+      success: true,
+      message: "Featured category positions updated successfully"
+    });
+  }
+);
 var deleteCategory2 = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await CategoryService.deleteCategory(id);
   sendResponse(res, {
-    httpStatusCode: status17.OK,
+    httpStatusCode: status18.OK,
     success: true,
     message: "Category Deleted Successfully",
     data: result
   });
 });
+var deleteFeaturedCategory2 = catchAsync(
+  async (req, res) => {
+    const { id } = req.params;
+    const result = await CategoryService.deleteFeaturedCategory(
+      id
+    );
+    sendResponse(res, {
+      httpStatusCode: status18.OK,
+      success: true,
+      message: "Featured Category Deleted Successfully",
+      data: result
+    });
+  }
+);
 var restoreCategory2 = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await CategoryService.restoreCategory(id);
   sendResponse(res, {
-    httpStatusCode: status17.OK,
+    httpStatusCode: status18.OK,
     success: true,
     message: "Category Restored Successfully",
     data: result
   });
 });
+var restoreFeaturedCategory2 = catchAsync(
+  async (req, res) => {
+    const { id } = req.params;
+    const result = await CategoryService.restoreFeaturedCategory(
+      id
+    );
+    sendResponse(res, {
+      httpStatusCode: status18.OK,
+      success: true,
+      message: "Featured Category Restored Successfully",
+      data: result
+    });
+  }
+);
 var CategoryController = {
   getAllCategory: getAllCategory2,
   getCategoryById: getCategoryById2,
   getDeletedCategories: getDeletedCategories2,
+  getDeletedFeaturedCategories: getDeletedFeaturedCategories2,
+  getFeaturedCategories: getFeaturedCategories2,
   createCategory: createCategory2,
+  createFeaturedCategory: createFeaturedCategory2,
   updateCategory: updateCategory2,
+  updateBannerPositions: updateBannerPositions3,
   deleteCategory: deleteCategory2,
-  restoreCategory: restoreCategory2
+  deleteFeaturedCategory: deleteFeaturedCategory2,
+  restoreCategory: restoreCategory2,
+  restoreFeaturedCategory: restoreFeaturedCategory2
 };
 
 // src/app/modules/categories/categories.routes.ts
-var router6 = Router6();
-router6.get("/", checkAuth(), CategoryController.getAllCategory);
-router6.get(
+var router7 = Router7();
+router7.get("/", CategoryController.getAllCategory);
+router7.get("/featured", CategoryController.getFeaturedCategories);
+router7.get(
   "/deleted",
   checkAuth(UserRole.ADMIN),
   CategoryController.getDeletedCategories
 );
-router6.get(
+router7.get(
+  "/featured/deleted",
+  checkAuth(UserRole.ADMIN),
+  CategoryController.getDeletedFeaturedCategories
+);
+router7.get(
   "/:id",
   checkAuth(UserRole.ADMIN),
   CategoryController.getCategoryById
 );
-router6.post(
+router7.post(
   "/",
   checkAuth(UserRole.ADMIN),
   upload.fields([{ name: "categoryImg", maxCount: 1 }]),
   CategoryController.createCategory
 );
-router6.patch(
+router7.post(
+  "/featured",
+  checkAuth(UserRole.ADMIN),
+  CategoryController.createFeaturedCategory
+);
+router7.patch(
+  "/featured/:id",
+  checkAuth(UserRole.ADMIN),
+  CategoryController.updateBannerPositions
+);
+router7.patch(
+  "/restore/featured/:id",
+  checkAuth(UserRole.ADMIN),
+  CategoryController.restoreFeaturedCategory
+);
+router7.patch(
   "/restore/:id",
   checkAuth(UserRole.ADMIN),
   CategoryController.restoreCategory
 );
-router6.patch(
+router7.patch(
   "/:id",
   checkAuth(UserRole.ADMIN),
   upload.fields([{ name: "categoryImg", maxCount: 1 }]),
   CategoryController.updateCategory
 );
-router6.delete(
+router7.delete(
+  "/featured/:id",
+  checkAuth(UserRole.ADMIN),
+  CategoryController.deleteFeaturedCategory
+);
+router7.delete(
   "/:id",
   checkAuth(UserRole.ADMIN),
   CategoryController.deleteCategory
 );
-var CategoryRoutes = router6;
+var CategoryRoutes = router7;
 
 // src/app/modules/collection/collection.routes.ts
-import { Router as Router7 } from "express";
+import { Router as Router8 } from "express";
 
 // src/app/modules/collection/collection.controller.ts
-import status18 from "http-status";
+import status19 from "http-status";
 
 // src/app/modules/collection/collection.service.ts
 var collectionInclude = {
@@ -4369,17 +5052,52 @@ var collectionInclude = {
           images: {
             where: { isDeleted: false },
             orderBy: { position: "asc" },
+            select: {
+              id: true,
+              url: true
+            },
             take: 1
           },
           variants: {
             where: { isDeleted: false },
-            orderBy: { position: "asc" }
+            select: {
+              id: true,
+              price: true,
+              sku: true,
+              stockQuantity: true
+              // optionValues: {
+              //     select: {
+              //         optionValue: {
+              //             select: {
+              //                 images: {
+              //                     where: { isDeleted: false },
+              //                     orderBy: { position: "asc" },
+              //                     take: 1,
+              //                     select: {
+              //                         url: true,
+              //                     },
+              //                 },
+              //             },
+              //         },
+              //     },
+              // },
+            },
+            take: 1
           }
         }
       }
     }
   }
 };
+var formatCollection = (collection) => ({
+  ...collection,
+  products: collection.products.map((item) => ({
+    ...item,
+    product: {
+      ...item.product
+    }
+  }))
+});
 var getCollectionList = async (query, includeInactive) => {
   const queryBuilder = new QueryBuilder(prisma.collection, query, {
     searchableFields: ["name", "slug"],
@@ -4411,7 +5129,20 @@ var getCollectionById = async (id, includeInactive = false) => {
   if (!collection) {
     throw new AppError_default(404, "Collection not found.");
   }
-  return collection;
+  return formatCollection(collection);
+};
+var getCollectionBySlug = async (slug, includeInactive = false) => {
+  const collection = await prisma.collection.findFirst({
+    where: {
+      slug,
+      ...includeInactive ? {} : { isActive: true }
+    },
+    include: collectionInclude
+  });
+  if (!collection) {
+    throw new AppError_default(404, "Collection not found.");
+  }
+  return formatCollection(collection);
 };
 var getCollectionProducts = async (id) => {
   const collection = await getCollectionById(id);
@@ -4523,6 +5254,7 @@ var CollectionService = {
   getAllCollectionsForAdmin,
   getCollectionById,
   getCollectionProducts,
+  getCollectionBySlug,
   createCollection,
   updateCollection,
   deleteCollection,
@@ -4531,25 +5263,25 @@ var CollectionService = {
 };
 
 // src/app/modules/collection/collection.validation.ts
-import { z as z7 } from "zod";
-var createCollectionSchema = z7.object({
-  name: z7.string().trim().min(1, "Collection name is required").max(100),
-  slug: z7.string().trim().min(1, "Collection slug is required").max(120),
-  description: z7.string().trim().nullable().optional(),
-  imageUrl: z7.string().url().nullable().optional(),
-  isActive: z7.boolean().optional()
+import { z as z8 } from "zod";
+var createCollectionSchema = z8.object({
+  name: z8.string().trim().min(1, "Collection name is required").max(100),
+  slug: z8.string().trim().min(1, "Collection slug is required").max(120),
+  description: z8.string().trim().nullable().optional(),
+  imageUrl: z8.string().url().nullable().optional(),
+  isActive: z8.boolean().optional()
 });
-var updateCollectionSchema = z7.object({
-  name: z7.string().trim().min(1).max(100).optional(),
-  slug: z7.string().trim().min(1).max(120).optional(),
-  description: z7.string().trim().nullable().optional(),
-  imageUrl: z7.string().url().nullable().optional(),
-  isActive: z7.boolean().optional()
+var updateCollectionSchema = z8.object({
+  name: z8.string().trim().min(1).max(100).optional(),
+  slug: z8.string().trim().min(1).max(120).optional(),
+  description: z8.string().trim().nullable().optional(),
+  imageUrl: z8.string().url().nullable().optional(),
+  isActive: z8.boolean().optional()
 }).refine((payload) => Object.keys(payload).length > 0, {
   message: "At least one collection field must be provided."
 });
-var addCollectionProductsSchema = z7.object({
-  productIds: z7.array(z7.string().uuid()).min(1)
+var addCollectionProductsSchema = z8.object({
+  productIds: z8.array(z8.string().uuid()).min(1)
 }).refine(
   ({ productIds }) => new Set(productIds).size === productIds.length,
   { message: "Duplicate product IDs are not allowed." }
@@ -4561,7 +5293,7 @@ var getAllCollections2 = catchAsync(async (req, res) => {
     req.query
   );
   sendResponse(res, {
-    httpStatusCode: status18.OK,
+    httpStatusCode: status19.OK,
     success: true,
     message: "Collections retrieved successfully.",
     data: result.data,
@@ -4574,7 +5306,7 @@ var getAllCollectionsForAdmin2 = catchAsync(
       req.query
     );
     sendResponse(res, {
-      httpStatusCode: status18.OK,
+      httpStatusCode: status19.OK,
       success: true,
       message: "Collections retrieved successfully.",
       data: result.data,
@@ -4587,7 +5319,7 @@ var getCollectionById2 = catchAsync(async (req, res) => {
     req.params.id
   );
   sendResponse(res, {
-    httpStatusCode: status18.OK,
+    httpStatusCode: status19.OK,
     success: true,
     message: "Collection retrieved successfully.",
     data: result
@@ -4600,20 +5332,31 @@ var getCollectionByIdForAdmin = catchAsync(
       true
     );
     sendResponse(res, {
-      httpStatusCode: status18.OK,
+      httpStatusCode: status19.OK,
       success: true,
       message: "Collection retrieved successfully.",
       data: result
     });
   }
 );
+var getCollectionBySlug2 = catchAsync(async (req, res) => {
+  const result = await CollectionService.getCollectionBySlug(
+    req.params.slug
+  );
+  sendResponse(res, {
+    httpStatusCode: status19.OK,
+    success: true,
+    message: "Collection retrieved successfully.",
+    data: result
+  });
+});
 var getCollectionProducts2 = catchAsync(
   async (req, res) => {
     const result = await CollectionService.getCollectionProducts(
       req.params.id
     );
     sendResponse(res, {
-      httpStatusCode: status18.OK,
+      httpStatusCode: status19.OK,
       success: true,
       message: "Collection products retrieved successfully.",
       data: result
@@ -4624,7 +5367,7 @@ var createCollection2 = catchAsync(async (req, res) => {
   const payload = createCollectionSchema.parse(req.body);
   const result = await CollectionService.createCollection(payload);
   sendResponse(res, {
-    httpStatusCode: status18.CREATED,
+    httpStatusCode: status19.CREATED,
     success: true,
     message: "Collection created successfully.",
     data: result
@@ -4637,7 +5380,7 @@ var updateCollection2 = catchAsync(async (req, res) => {
     payload
   );
   sendResponse(res, {
-    httpStatusCode: status18.OK,
+    httpStatusCode: status19.OK,
     success: true,
     message: "Collection updated successfully.",
     data: result
@@ -4648,7 +5391,7 @@ var deleteCollection2 = catchAsync(async (req, res) => {
     req.params.id
   );
   sendResponse(res, {
-    httpStatusCode: status18.OK,
+    httpStatusCode: status19.OK,
     success: true,
     message: "Collection deleted successfully.",
     data: result
@@ -4662,7 +5405,7 @@ var addProductsToCollection2 = catchAsync(
       payload
     );
     sendResponse(res, {
-      httpStatusCode: status18.OK,
+      httpStatusCode: status19.OK,
       success: true,
       message: "Products added to collection successfully.",
       data: result
@@ -4676,7 +5419,7 @@ var removeProductFromCollection2 = catchAsync(
       req.params.productId
     );
     sendResponse(res, {
-      httpStatusCode: status18.OK,
+      httpStatusCode: status19.OK,
       success: true,
       message: "Product removed from collection successfully.",
       data: result
@@ -4689,6 +5432,7 @@ var CollectionController = {
   getCollectionById: getCollectionById2,
   getCollectionByIdForAdmin,
   getCollectionProducts: getCollectionProducts2,
+  getCollectionBySlug: getCollectionBySlug2,
   createCollection: createCollection2,
   updateCollection: updateCollection2,
   deleteCollection: deleteCollection2,
@@ -4697,57 +5441,623 @@ var CollectionController = {
 };
 
 // src/app/modules/collection/collection.routes.ts
-var router7 = Router7();
-router7.get("/", CollectionController.getAllCollections);
-router7.get(
+var router8 = Router8();
+router8.get("/", CollectionController.getAllCollections);
+router8.get(
   "/admin/all",
   checkAuth(UserRole.ADMIN),
   CollectionController.getAllCollectionsForAdmin
 );
-router7.get(
+router8.get(
   "/admin/:id",
   checkAuth(UserRole.ADMIN),
   CollectionController.getCollectionByIdForAdmin
 );
-router7.get("/:id/products", CollectionController.getCollectionProducts);
-router7.get("/:id", CollectionController.getCollectionById);
-router7.post(
+router8.get("/slug/:slug", CollectionController.getCollectionBySlug);
+router8.get("/:id/products", CollectionController.getCollectionProducts);
+router8.get("/:id", CollectionController.getCollectionById);
+router8.post(
   "/",
   checkAuth(UserRole.ADMIN),
   CollectionController.createCollection
 );
-router7.post(
+router8.post(
   "/:id/products",
   checkAuth(UserRole.ADMIN),
   CollectionController.addProductsToCollection
 );
-router7.patch(
+router8.patch(
   "/:id",
   checkAuth(UserRole.ADMIN),
   CollectionController.updateCollection
 );
-router7.delete(
+router8.delete(
   "/:id/products/:productId",
   checkAuth(UserRole.ADMIN),
   CollectionController.removeProductFromCollection
 );
-router7.delete(
+router8.delete(
   "/:id",
   checkAuth(UserRole.ADMIN),
   CollectionController.deleteCollection
 );
-var CollectionRoutes = router7;
+var CollectionRoutes = router8;
+
+// src/app/modules/coupons/coupons.routes.ts
+import { Router as Router9 } from "express";
+
+// src/generated/internal/prismaNamespaceBrowser.ts
+import * as runtime3 from "@prisma/client/runtime/index-browser";
+var NullTypes4 = {
+  DbNull: runtime3.NullTypes.DbNull,
+  JsonNull: runtime3.NullTypes.JsonNull,
+  AnyNull: runtime3.NullTypes.AnyNull
+};
+var TransactionIsolationLevel2 = runtime3.makeStrictEnum({
+  ReadUncommitted: "ReadUncommitted",
+  ReadCommitted: "ReadCommitted",
+  RepeatableRead: "RepeatableRead",
+  Serializable: "Serializable"
+});
+
+// src/app/modules/coupons/coupons.controller.ts
+import status22 from "http-status";
+
+// src/app/modules/coupons/coupons.service.ts
+import { status as status21 } from "http-status";
+
+// src/app/modules/coupons/coupons.helper.ts
+import status20 from "http-status";
+var validateCouponPayload = (payload) => {
+  if (payload.discountValue !== void 0 && (!Number.isFinite(payload.discountValue) || payload.discountValue <= 0)) {
+    throw new AppError_default(
+      status20.BAD_REQUEST,
+      "Discount value must be greater than zero."
+    );
+  }
+  if (payload.discountType === "PERCENTAGE" && payload.discountValue !== void 0 && payload.discountValue > 100) {
+    throw new AppError_default(
+      status20.BAD_REQUEST,
+      "Percentage discount cannot exceed 100%."
+    );
+  }
+  if (payload.minOrderAmount !== void 0 && payload.minOrderAmount !== null && payload.minOrderAmount < 0) {
+    throw new AppError_default(
+      status20.BAD_REQUEST,
+      "Minimum order amount cannot be negative."
+    );
+  }
+  if (payload.maxDiscountAmount !== void 0 && payload.maxDiscountAmount !== null && payload.maxDiscountAmount < 0) {
+    throw new AppError_default(
+      status20.BAD_REQUEST,
+      "Maximum discount amount cannot be negative."
+    );
+  }
+  if (payload.usageLimit !== void 0 && payload.usageLimit !== null && (!Number.isInteger(payload.usageLimit) || payload.usageLimit < 1)) {
+    throw new AppError_default(
+      status20.BAD_REQUEST,
+      "Usage limit must be a positive integer."
+    );
+  }
+  if (payload.usagePerUser !== void 0 && payload.usagePerUser !== null && (!Number.isInteger(payload.usagePerUser) || payload.usagePerUser < 1)) {
+    throw new AppError_default(
+      status20.BAD_REQUEST,
+      "Per-user usage limit must be a positive integer."
+    );
+  }
+  if (payload.startsAt && payload.expiresAt) {
+    if (new Date(payload.expiresAt).getTime() <= new Date(payload.startsAt).getTime()) {
+      throw new AppError_default(
+        status20.BAD_REQUEST,
+        "Expiry date must be later than the start date."
+      );
+    }
+  }
+};
+
+// src/app/modules/coupons/coupons.service.ts
+var normalizeCouponCode = (code) => code.trim().toUpperCase();
+var toCents = (amount) => Math.round(amount * 100);
+var createCoupon = async (payload) => {
+  validateCouponPayload(payload);
+  const code = normalizeCouponCode(payload.code);
+  const existingCoupon = await prisma.coupon.findUnique({
+    where: { code }
+  });
+  if (existingCoupon) {
+    throw new AppError_default(
+      status21.CONFLICT,
+      "A coupon with this code already exists."
+    );
+  }
+  return prisma.coupon.create({
+    data: {
+      code,
+      ...payload.description !== void 0 && {
+        description: payload.description
+      },
+      discountType: payload.discountType,
+      discountValue: payload.discountValue,
+      minOrderAmount: payload.minOrderAmount ?? null,
+      maxDiscountAmount: payload.maxDiscountAmount ?? null,
+      usageLimit: payload.usageLimit ?? null,
+      usagePerUser: payload.usagePerUser ?? null,
+      startsAt: new Date(payload.startsAt),
+      expiresAt: new Date(payload.expiresAt),
+      isActive: payload.isActive ?? true
+    }
+  });
+};
+var getAllCoupons = async () => {
+  return await prisma.coupon.findMany({
+    where: {
+      isDeleted: false
+    },
+    orderBy: {
+      createdAt: "desc"
+    }
+  });
+};
+var getDeletedCoupons = async () => {
+  return await prisma.coupon.findMany({
+    where: { isDeleted: true },
+    orderBy: { createdAt: "desc" }
+  });
+};
+var getCouponById = async (id) => {
+  const coupon = await prisma.coupon.findFirst({
+    where: {
+      id,
+      isDeleted: false
+    }
+  });
+  if (!coupon) {
+    throw new AppError_default(status21.NOT_FOUND, "Coupon not found.");
+  }
+  return coupon;
+};
+var updateCoupon = async (id, payload) => {
+  const existingCoupon = await prisma.coupon.findFirst({
+    where: {
+      id,
+      isDeleted: false
+    }
+  });
+  if (!existingCoupon) {
+    throw new AppError_default(status21.NOT_FOUND, "Coupon not found.");
+  }
+  validateCouponPayload(payload);
+  const code = payload.code ? normalizeCouponCode(payload.code) : void 0;
+  if (code && code !== existingCoupon.code) {
+    const duplicateCoupon = await prisma.coupon.findUnique({
+      where: { code }
+    });
+    if (duplicateCoupon) {
+      throw new AppError_default(
+        status21.CONFLICT,
+        "A coupon with this code already exists."
+      );
+    }
+  }
+  const startsAt = payload.startsAt ? new Date(payload.startsAt) : existingCoupon.startsAt;
+  const expiresAt = payload.expiresAt ? new Date(payload.expiresAt) : existingCoupon.expiresAt;
+  if (expiresAt <= startsAt) {
+    throw new AppError_default(
+      status21.BAD_REQUEST,
+      "Expiry date must be later than the start date."
+    );
+  }
+  return prisma.coupon.update({
+    where: { id },
+    data: {
+      ...code !== void 0 && { code },
+      ...payload.description !== void 0 && {
+        description: payload.description
+      },
+      ...payload.discountType !== void 0 && {
+        discountType: payload.discountType
+      },
+      ...payload.discountValue !== void 0 && {
+        discountValue: payload.discountValue
+      },
+      ...payload.minOrderAmount !== void 0 && {
+        minOrderAmount: payload.minOrderAmount
+      },
+      ...payload.maxDiscountAmount !== void 0 && {
+        maxDiscountAmount: payload.maxDiscountAmount
+      },
+      ...payload.usageLimit !== void 0 && {
+        usageLimit: payload.usageLimit
+      },
+      ...payload.usagePerUser !== void 0 && {
+        usagePerUser: payload.usagePerUser
+      },
+      ...payload.startsAt !== void 0 && {
+        startsAt: new Date(payload.startsAt)
+      },
+      ...payload.expiresAt !== void 0 && {
+        expiresAt: new Date(payload.expiresAt)
+      },
+      ...payload.isActive !== void 0 && {
+        isActive: payload.isActive
+      }
+    }
+  });
+};
+var deleteCoupon = async (id) => {
+  const coupon = await prisma.coupon.findFirst({
+    where: {
+      id,
+      isDeleted: false
+    }
+  });
+  if (!coupon) {
+    throw new AppError_default(status21.NOT_FOUND, "Coupon not found.");
+  }
+  return await prisma.coupon.update({
+    where: { id },
+    data: {
+      isDeleted: true,
+      deletedAt: /* @__PURE__ */ new Date(),
+      isActive: false
+    }
+  });
+};
+var restoreCoupon = async (id) => {
+  const coupon = await prisma.coupon.findFirst({
+    where: { id }
+  });
+  if (!coupon) {
+    throw new AppError_default(status21.NOT_FOUND, "Coupon Not found");
+  }
+  if (!coupon.isDeleted) {
+    throw new AppError_default(status21.NOT_FOUND, "Coupon Already Active!");
+  }
+  return await prisma.coupon.update({
+    where: { id },
+    data: {
+      isDeleted: false,
+      deletedAt: null,
+      isActive: true
+    }
+  });
+};
+var validateCoupon = async (userId, code) => {
+  const cart = await prisma.cart.findUnique({
+    where: {
+      userId
+    },
+    include: {
+      items: {
+        where: {
+          isDeleted: false
+        },
+        include: {
+          variant: true
+        }
+      }
+    }
+  });
+  if (!cart || cart.isDeleted || cart.items.length === 0) {
+    throw new AppError_default(status21.BAD_REQUEST, "Your cart is empty.");
+  }
+  const subtotalCents = cart.items.reduce((total, item) => {
+    return total + toCents(Number(item.variant.price)) * item.quantity;
+  }, 0);
+  if (!Number.isSafeInteger(subtotalCents) || subtotalCents < 0) {
+    throw new AppError_default(status21.BAD_REQUEST, "Invalid order subtotal.");
+  }
+  const couponCode2 = normalizeCouponCode(code);
+  const coupon = await prisma.coupon.findFirst({
+    where: {
+      code: couponCode2,
+      isActive: true,
+      isDeleted: false
+    }
+  });
+  if (!coupon) {
+    throw new AppError_default(status21.BAD_REQUEST, "Invalid coupon code.");
+  }
+  const now = /* @__PURE__ */ new Date();
+  console.log({
+    now: (/* @__PURE__ */ new Date()).toISOString(),
+    startsAt: coupon.startsAt.toISOString(),
+    expiresAt: coupon.expiresAt.toISOString()
+  });
+  if (now < coupon.startsAt || now > coupon.expiresAt) {
+    throw new AppError_default(
+      status21.BAD_REQUEST,
+      "This coupon is expired or not yet available."
+    );
+  }
+  if (coupon.usageLimit !== null && coupon.usedCount >= coupon.usageLimit) {
+    throw new AppError_default(
+      status21.BAD_REQUEST,
+      "This coupon usage limit has been reached."
+    );
+  }
+  if (coupon.minOrderAmount !== null && subtotalCents < toCents(Number(coupon.minOrderAmount))) {
+    throw new AppError_default(
+      status21.BAD_REQUEST,
+      "Your order does not meet the minimum order amount."
+    );
+  }
+  if (coupon.usagePerUser !== null) {
+    const usageCount = await prisma.couponUsage.count({
+      where: {
+        couponId: coupon.id,
+        userId
+      }
+    });
+    if (usageCount >= coupon.usagePerUser) {
+      throw new AppError_default(
+        status21.BAD_REQUEST,
+        "You have already used this coupon the maximum number of times."
+      );
+    }
+  }
+  let discountCents = 0;
+  if (coupon.discountType === "PERCENTAGE") {
+    discountCents = Math.round(
+      subtotalCents * Number(coupon.discountValue) / 100
+    );
+    if (coupon.maxDiscountAmount !== null) {
+      discountCents = Math.min(
+        discountCents,
+        toCents(Number(coupon.maxDiscountAmount))
+      );
+    }
+  } else {
+    discountCents = toCents(Number(coupon.discountValue));
+  }
+  discountCents = Math.min(discountCents, subtotalCents);
+  return {
+    couponId: coupon.id,
+    code: coupon.code,
+    discountType: coupon.discountType,
+    discountValue: Number(coupon.discountValue),
+    subtotal: subtotalCents / 100,
+    discountAmount: discountCents / 100,
+    discountCents
+  };
+};
+var CouponService = {
+  createCoupon,
+  getAllCoupons,
+  getDeletedCoupons,
+  getCouponById,
+  updateCoupon,
+  validateCoupon,
+  deleteCoupon,
+  restoreCoupon
+};
+
+// src/app/modules/coupons/coupons.validation.ts
+import { z as z9 } from "zod";
+var discountTypeEnum = z9.enum(["PERCENTAGE", "FIXED"], {
+  error: "Discount type must be either PERCENTAGE or FIXED."
+});
+var couponCode = z9.string().trim().min(3, "Coupon code must be at least 3 characters.").max(30, "Coupon code cannot exceed 30 characters.").transform((value) => value.toUpperCase());
+var createCouponSchema = z9.object({
+  code: couponCode,
+  description: z9.string().trim().max(500, "Description cannot exceed 500 characters.").optional(),
+  discountType: discountTypeEnum,
+  discountValue: z9.coerce.number().finite().positive("Discount value must be greater than zero."),
+  minOrderAmount: z9.coerce.number().finite().min(0, "Minimum order amount cannot be negative.").nullable().optional(),
+  maxDiscountAmount: z9.coerce.number().finite().min(0, "Maximum discount amount cannot be negative.").nullable().optional(),
+  usageLimit: z9.coerce.number().int().positive("Usage limit must be a positive integer.").nullable().optional(),
+  usagePerUser: z9.coerce.number().int().positive("Per-user usage limit must be a positive integer.").nullable().optional(),
+  startsAt: z9.coerce.date(),
+  expiresAt: z9.coerce.date(),
+  isActive: z9.boolean().optional().default(true)
+}).superRefine((data, ctx) => {
+  if (data.discountType === "PERCENTAGE" && data.discountValue > 100) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["discountValue"],
+      message: "Percentage discount cannot exceed 100%."
+    });
+  }
+  if (data.expiresAt <= data.startsAt) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["expiresAt"],
+      message: "Expiry date must be later than the start date."
+    });
+  }
+  if (data.discountType === "FIXED" && data.maxDiscountAmount != null) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["maxDiscountAmount"],
+      message: "Maximum discount amount is only applicable to percentage coupons."
+    });
+  }
+});
+var updateCouponSchema = z9.object({
+  code: couponCode.optional(),
+  description: z9.string().trim().max(500, "Description cannot exceed 500 characters.").optional(),
+  discountType: discountTypeEnum.optional(),
+  discountValue: z9.coerce.number().finite().positive("Discount value must be greater than zero.").optional(),
+  minOrderAmount: z9.coerce.number().finite().min(0, "Minimum order amount cannot be negative.").nullable().optional(),
+  maxDiscountAmount: z9.coerce.number().finite().min(0, "Maximum discount amount cannot be negative.").nullable().optional(),
+  usageLimit: z9.coerce.number().int().positive("Usage limit must be a positive integer.").nullable().optional(),
+  usagePerUser: z9.coerce.number().int().positive("Per-user usage limit must be a positive integer.").nullable().optional(),
+  startsAt: z9.coerce.date().optional(),
+  expiresAt: z9.coerce.date().optional(),
+  isActive: z9.boolean().optional()
+}).strict().refine(
+  (data) => Object.keys(data).length > 0,
+  "Provide at least one field to update."
+).superRefine((data, ctx) => {
+  if (data.discountType === "PERCENTAGE" && data.discountValue !== void 0 && data.discountValue > 100) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["discountValue"],
+      message: "Percentage discount cannot exceed 100%."
+    });
+  }
+  if (data.discountType === "FIXED" && data.maxDiscountAmount != null) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["maxDiscountAmount"],
+      message: "Maximum discount amount is only applicable to percentage coupons."
+    });
+  }
+  if (data.startsAt && data.expiresAt && data.expiresAt <= data.startsAt) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["expiresAt"],
+      message: "Expiry date must be later than the start date."
+    });
+  }
+});
+var validateCouponSchema = z9.object({
+  code: couponCode
+});
+
+// src/app/modules/coupons/coupons.controller.ts
+var getAllCoupons2 = catchAsync(async (req, res) => {
+  const coupons = await CouponService.getAllCoupons();
+  sendResponse(res, {
+    httpStatusCode: status22.OK,
+    success: true,
+    message: "Coupons retrieved successfully.",
+    data: coupons
+  });
+});
+var getDeletedCoupons2 = catchAsync(async (req, res) => {
+  const coupons = await CouponService.getDeletedCoupons();
+  sendResponse(res, {
+    httpStatusCode: status22.OK,
+    success: true,
+    message: "Deleted Coupons retrived successfully.",
+    data: coupons
+  });
+});
+var getCouponById2 = catchAsync(async (req, res) => {
+  const { id } = req.params;
+  const coupon = await CouponService.getCouponById(id);
+  sendResponse(res, {
+    httpStatusCode: status22.OK,
+    success: true,
+    message: "Coupon retrieved successfully.",
+    data: coupon
+  });
+});
+var updateCoupon2 = catchAsync(async (req, res) => {
+  const { id } = req.params;
+  const payload = updateCouponSchema.parse(req.body);
+  const updatedCoupon = await CouponService.updateCoupon(
+    id,
+    payload
+  );
+  sendResponse(res, {
+    httpStatusCode: status22.OK,
+    success: true,
+    message: "Coupon updated successfully.",
+    data: updatedCoupon
+  });
+});
+var createCoupon2 = catchAsync(async (req, res) => {
+  const payload = createCouponSchema.parse(req.body);
+  const coupon = await CouponService.createCoupon(payload);
+  sendResponse(res, {
+    httpStatusCode: status22.CREATED,
+    success: true,
+    message: "Coupon created successfully.",
+    data: coupon
+  });
+});
+var validateCoupon2 = catchAsync(async (req, res) => {
+  const { userId } = req.user;
+  const payload = validateCouponSchema.parse(req.body);
+  const validateCoupon3 = await CouponService.validateCoupon(
+    userId,
+    payload.code
+  );
+  sendResponse(res, {
+    httpStatusCode: status22.OK,
+    success: true,
+    message: "Coupon Validate successfully.",
+    data: validateCoupon3
+  });
+});
+var deleteCoupon2 = catchAsync(async (req, res) => {
+  const { id } = req.params;
+  await CouponService.deleteCoupon(id);
+  sendResponse(res, {
+    httpStatusCode: status22.OK,
+    success: true,
+    message: "Coupon deleted successfully."
+  });
+});
+var restoreCoupon2 = catchAsync(async (req, res) => {
+  const { id } = req.params;
+  await CouponService.restoreCoupon(id);
+  sendResponse(res, {
+    httpStatusCode: status22.OK,
+    success: true,
+    message: "Coupon restored successfully"
+  });
+});
+var CouponsController = {
+  getAllCoupons: getAllCoupons2,
+  getDeletedCoupons: getDeletedCoupons2,
+  getCouponById: getCouponById2,
+  updateCoupon: updateCoupon2,
+  createCoupon: createCoupon2,
+  validateCoupon: validateCoupon2,
+  deleteCoupon: deleteCoupon2,
+  restoreCoupon: restoreCoupon2
+};
+
+// src/app/modules/coupons/coupons.routes.ts
+var router9 = Router9();
+router9.get(
+  "/",
+  checkAuth(UserRole.USER, UserRole.ADMIN, UserRole.MODERATOR),
+  CouponsController.getAllCoupons
+);
+router9.get(
+  "/deleted",
+  checkAuth(UserRole.ADMIN, UserRole.MODERATOR),
+  CouponsController.getDeletedCoupons
+);
+router9.get(
+  "/:id",
+  checkAuth(UserRole.USER, UserRole.ADMIN, UserRole.MODERATOR),
+  CouponsController.getCouponById
+);
+router9.post("/", checkAuth(UserRole.ADMIN), CouponsController.createCoupon);
+router9.patch(
+  "/restore/:id",
+  checkAuth(UserRole.ADMIN),
+  CouponsController.restoreCoupon
+);
+router9.patch("/:id", checkAuth(UserRole.ADMIN), CouponsController.updateCoupon);
+router9.delete(
+  "/:id",
+  checkAuth(UserRole.ADMIN),
+  CouponsController.deleteCoupon
+);
+router9.post(
+  "/validate",
+  checkAuth(UserRole.ADMIN, UserRole.MODERATOR, UserRole.USER),
+  CouponsController.validateCoupon
+);
+var CouponsRoutes = router9;
 
 // src/app/modules/orders/orders.routes.ts
-import { Router as Router8 } from "express";
+import { Router as Router10 } from "express";
 
 // src/app/modules/orders/orders.controller.ts
-import status19 from "http-status";
+import status23 from "http-status";
 
 // src/app/modules/orders/orders.validation.ts
-import { z as z8 } from "zod";
-var createOrderSchema = z8.object({
-  paymentMethod: z8.enum(PaymentMethod)
+import { z as z10 } from "zod";
+var createOrderSchema = z10.object({
+  paymentMethod: z10.enum(PaymentMethod),
+  couponCode: z10.string().trim().min(3).max(30).optional()
 });
 
 // src/app/modules/orders/orders.controller.ts
@@ -4755,11 +6065,11 @@ var createOrder2 = catchAsync(async (req, res) => {
   const payload = createOrderSchema.parse(req.body);
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status19.NOT_FOUND, "User not found.");
+    throw new AppError_default(status23.NOT_FOUND, "User not found.");
   }
   const result = await OrdersService.createOrder(userId, payload);
   sendResponse(res, {
-    httpStatusCode: status19.CREATED,
+    httpStatusCode: status23.CREATED,
     success: true,
     message: "Order created successfully.",
     data: result
@@ -4768,11 +6078,11 @@ var createOrder2 = catchAsync(async (req, res) => {
 var getOrders2 = catchAsync(async (req, res) => {
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status19.NOT_FOUND, "User not found.");
+    throw new AppError_default(status23.NOT_FOUND, "User not found.");
   }
   const result = await OrdersService.getOrders(userId);
   sendResponse(res, {
-    httpStatusCode: status19.OK,
+    httpStatusCode: status23.OK,
     success: true,
     message: "Orders retrieved successfully.",
     data: result
@@ -4781,14 +6091,14 @@ var getOrders2 = catchAsync(async (req, res) => {
 var getOrder2 = catchAsync(async (req, res) => {
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status19.NOT_FOUND, "User not found.");
+    throw new AppError_default(status23.NOT_FOUND, "User not found.");
   }
   const result = await OrdersService.getOrder(
     userId,
     req.params.orderId
   );
   sendResponse(res, {
-    httpStatusCode: status19.OK,
+    httpStatusCode: status23.OK,
     success: true,
     message: "Order retrieved successfully.",
     data: result
@@ -4797,14 +6107,14 @@ var getOrder2 = catchAsync(async (req, res) => {
 var cancelOrder2 = catchAsync(async (req, res) => {
   const { userId } = req.user;
   if (!userId) {
-    throw new AppError_default(status19.NOT_FOUND, "User not found.");
+    throw new AppError_default(status23.NOT_FOUND, "User not found.");
   }
   const result = await OrdersService.cancelOrder(
     userId,
     req.params.orderId
   );
   sendResponse(res, {
-    httpStatusCode: status19.OK,
+    httpStatusCode: status23.OK,
     success: true,
     message: "Order cancelled successfully.",
     data: result
@@ -4818,27 +6128,27 @@ var OrdersController = {
 };
 
 // src/app/modules/orders/orders.routes.ts
-var router8 = Router8();
+var router10 = Router10();
 var authenticateUser = checkAuth(
   UserRole.USER,
   UserRole.ADMIN,
   UserRole.MODERATOR
 );
-router8.post("/", authenticateUser, OrdersController.createOrder);
-router8.get("/", authenticateUser, OrdersController.getOrders);
-router8.patch(
+router10.post("/", authenticateUser, OrdersController.createOrder);
+router10.get("/", authenticateUser, OrdersController.getOrders);
+router10.patch(
   "/:orderId/cancel",
   authenticateUser,
   OrdersController.cancelOrder
 );
-router8.get("/:orderId", authenticateUser, OrdersController.getOrder);
-var OrdersRoutes = router8;
+router10.get("/:orderId", authenticateUser, OrdersController.getOrder);
+var OrdersRoutes = router10;
 
 // src/app/modules/product/product.routes.ts
-import { Router as Router9 } from "express";
+import { Router as Router11 } from "express";
 
 // src/app/modules/product/product.controller.ts
-import status20 from "http-status";
+import status24 from "http-status";
 
 // src/app/modules/product/product.helpers.ts
 var UPLOAD_CONCURRENCY = 5;
@@ -5340,6 +6650,77 @@ var getProductsById = async (id) => {
     }))
   };
 };
+var getProductsBySlug = async (slug) => {
+  const result = await prisma.product.findUnique({
+    where: { slug },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      description: true,
+      categoryId: true,
+      brandId: true,
+      status: true,
+      noVariants: true,
+      hasVariants: true,
+      imageAttribute: true,
+      category: { select: { id: true, name: true, slug: true } },
+      brand: { select: { id: true, name: true } },
+      images: {
+        where: { isDeleted: false },
+        orderBy: { position: "asc" },
+        select: {
+          id: true,
+          url: true,
+          urlName: true,
+          publicId: true,
+          type: true,
+          optionValueId: true,
+          groupValue: true,
+          position: true
+        }
+      },
+      variants: {
+        where: { isDeleted: false },
+        orderBy: { position: "asc" },
+        select: {
+          id: true,
+          sku: true,
+          price: true,
+          compareAtPrice: true,
+          stockQuantity: true,
+          position: true,
+          attributes: true
+        }
+      },
+      productOptions: {
+        select: {
+          id: true,
+          name: true,
+          productId: true,
+          values: { select: { id: true, value: true } }
+        }
+      },
+      createdAt: true,
+      updatedAt: true
+    }
+  });
+  if (!result) {
+    return null;
+  }
+  return {
+    ...result,
+    images: result.images.map(({ urlName, ...image }) => ({
+      ...image,
+      name: urlName
+    })),
+    variants: result.variants.map((variant) => ({
+      ...variant,
+      price: Number(variant.price),
+      compareAtPrice: variant.compareAtPrice === null ? null : Number(variant.compareAtPrice)
+    }))
+  };
+};
 var createProduct = async (payload, files = {}) => {
   const totalStart = performance.now();
   const logTime = (label, start) => {
@@ -5350,7 +6731,7 @@ var createProduct = async (payload, files = {}) => {
   let stepStart = performance.now();
   const uploadedPublicIds = [];
   try {
-    const { name, slug, description, categoryId, brandId, status: status21 } = payload;
+    const { name, slug, description, categoryId, brandId, status: status27 } = payload;
     const formattedSlug = slug.trim().toLowerCase().replace(/\s+/g, "-");
     const existingProduct = await prisma.product.findFirst({
       where: {
@@ -5448,7 +6829,7 @@ var createProduct = async (payload, files = {}) => {
             ...brandId && {
               brandId
             },
-            status: status21,
+            status: status27,
             imageAttribute: imageAttribute ?? null,
             noVariants: hasVariants ? false : true,
             productOptions: {
@@ -6193,6 +7574,7 @@ var restoreProduct = async (productId) => {
 var ProductServices = {
   getAllProducts,
   getProductsById,
+  getProductsBySlug,
   getDeletedProducts,
   createProduct,
   updateProduct,
@@ -6201,11 +7583,11 @@ var ProductServices = {
 };
 
 // src/app/modules/product/product.validation.ts
-import { z as z9 } from "zod";
-var productOptionSchema = z9.object({
-  name: z9.string().trim().min(1, "Option name is required"),
-  values: z9.array(
-    z9.string().trim().min(1, "Option value is required")
+import { z as z11 } from "zod";
+var productOptionSchema = z11.object({
+  name: z11.string().trim().min(1, "Option name is required"),
+  values: z11.array(
+    z11.string().trim().min(1, "Option value is required")
   ).min(1, "At least one option value is required")
 }).superRefine((option, ctx) => {
   const normalized = option.values.map((v) => v.toLowerCase());
@@ -6217,29 +7599,29 @@ var productOptionSchema = z9.object({
     });
   }
 });
-var productVariantSchema = z9.object({
-  sku: z9.string().trim().min(1, "SKU is required"),
-  price: z9.coerce.number().positive("Price must be greater than 0"),
-  compareAtPrice: z9.coerce.number().positive("Compare at price must be greater than 0").nullable().optional(),
-  stockQuantity: z9.coerce.number().int("Stock quantity must be an integer").min(0, "Stock quantity cannot be negative").default(0),
-  attributes: z9.record(z9.string(), z9.string()).default({}),
-  position: z9.coerce.number().int().min(0).default(0),
+var productVariantSchema = z11.object({
+  sku: z11.string().trim().min(1, "SKU is required"),
+  price: z11.coerce.number().positive("Price must be greater than 0"),
+  compareAtPrice: z11.coerce.number().positive("Compare at price must be greater than 0").nullable().optional(),
+  stockQuantity: z11.coerce.number().int("Stock quantity must be an integer").min(0, "Stock quantity cannot be negative").default(0),
+  attributes: z11.record(z11.string(), z11.string()).default({}),
+  position: z11.coerce.number().int().min(0).default(0),
   // Selected values for this variant.
   // Example: { Color: "Black", Size: "M" }
-  optionValues: z9.record(z9.string(), z9.string()).default({})
+  optionValues: z11.record(z11.string(), z11.string()).default({})
 });
-var productImageSchema = z9.object({
-  url: z9.string().url("Invalid image URL"),
-  urlName: z9.string().trim().min(1, "Image name is required"),
-  publicId: z9.string().trim().min(1, "Image public ID is required"),
-  type: z9.string().trim().min(1, "Image type is required"),
-  position: z9.coerce.number().int().min(0).default(0),
+var productImageSchema = z11.object({
+  url: z11.string().url("Invalid image URL"),
+  urlName: z11.string().trim().min(1, "Image name is required"),
+  publicId: z11.string().trim().min(1, "Image public ID is required"),
+  type: z11.string().trim().min(1, "Image type is required"),
+  position: z11.coerce.number().int().min(0).default(0),
   // Optional assignment to an option value.
   // Used during creation before OptionValue IDs exist.
-  optionName: z9.string().trim().min(1).optional(),
-  optionValue: z9.string().trim().min(1).optional(),
+  optionName: z11.string().trim().min(1).optional(),
+  optionValue: z11.string().trim().min(1).optional(),
   // Optional grouping label.
-  groupValue: z9.string().trim().nullable().optional()
+  groupValue: z11.string().trim().nullable().optional()
 }).superRefine((image, ctx) => {
   if (Boolean(image.optionName) !== Boolean(image.optionValue)) {
     ctx.addIssue({
@@ -6249,22 +7631,22 @@ var productImageSchema = z9.object({
     });
   }
 });
-var createProductSchema = z9.object({
-  name: z9.string().trim().min(1, "Product name is required"),
-  slug: z9.string().trim().min(1, "Product slug is required"),
-  description: z9.string().trim().nullable().optional(),
-  categoryId: z9.string().uuid("Invalid category ID"),
-  brandId: z9.string().uuid("Invalid brand ID").nullable().optional(),
-  status: z9.enum(["DRAFT", "ACTIVE", "ARCHIVED"]).default("DRAFT"),
-  options: z9.array(productOptionSchema).default([]),
-  variants: z9.array(productVariantSchema).default([]),
-  images: z9.array(productImageSchema).default([]),
+var createProductSchema = z11.object({
+  name: z11.string().trim().min(1, "Product name is required"),
+  slug: z11.string().trim().min(1, "Product slug is required"),
+  description: z11.string().trim().nullable().optional(),
+  categoryId: z11.string().uuid("Invalid category ID"),
+  brandId: z11.string().uuid("Invalid brand ID").nullable().optional(),
+  status: z11.enum(["DRAFT", "ACTIVE", "ARCHIVED"]).default("DRAFT"),
+  options: z11.array(productOptionSchema).default([]),
+  variants: z11.array(productVariantSchema).default([]),
+  images: z11.array(productImageSchema).default([]),
   // for non-variant products
-  sku: z9.string().trim().min(1, "SKU is required").optional(),
-  price: z9.coerce.number().positive("Price must be greater than 0").optional(),
-  compareAtPrice: z9.coerce.number().positive("Compare at price must be greater than 0").nullable().optional(),
-  stockQuantity: z9.coerce.number().int("Stock quantity must be an integer").min(0, "Stock quantity cannot be negative").optional(),
-  attributes: z9.record(z9.string(), z9.string()).optional()
+  sku: z11.string().trim().min(1, "SKU is required").optional(),
+  price: z11.coerce.number().positive("Price must be greater than 0").optional(),
+  compareAtPrice: z11.coerce.number().positive("Compare at price must be greater than 0").nullable().optional(),
+  stockQuantity: z11.coerce.number().int("Stock quantity must be an integer").min(0, "Stock quantity cannot be negative").optional(),
+  attributes: z11.record(z11.string(), z11.string()).optional()
 }).superRefine((product, ctx) => {
   const optionNames = product.options.map(
     (o) => o.name.toLowerCase()
@@ -6323,49 +7705,49 @@ var createProductSchema = z9.object({
     }
   }
 });
-var updateProductSchema = z9.object({
-  name: z9.string().trim().min(1).optional(),
-  slug: z9.string().trim().min(1).optional(),
-  description: z9.string().trim().nullable().optional(),
-  categoryId: z9.string().uuid().optional(),
-  brandId: z9.string().uuid().nullable().optional(),
-  status: z9.enum(["DRAFT", "ACTIVE", "ARCHIVED"]).optional(),
+var updateProductSchema = z11.object({
+  name: z11.string().trim().min(1).optional(),
+  slug: z11.string().trim().min(1).optional(),
+  description: z11.string().trim().nullable().optional(),
+  categoryId: z11.string().uuid().optional(),
+  brandId: z11.string().uuid().nullable().optional(),
+  status: z11.enum(["DRAFT", "ACTIVE", "ARCHIVED"]).optional(),
   // Existing options and values should be updated
   // through an explicit nested update strategy.
-  options: z9.array(
-    z9.object({
-      id: z9.string().uuid().optional(),
-      name: z9.string().trim().min(1),
-      values: z9.array(
-        z9.object({
-          id: z9.string().optional(),
-          value: z9.string().trim().min(1)
+  options: z11.array(
+    z11.object({
+      id: z11.string().uuid().optional(),
+      name: z11.string().trim().min(1),
+      values: z11.array(
+        z11.object({
+          id: z11.string().optional(),
+          value: z11.string().trim().min(1)
         })
       ).optional()
     })
   ).optional(),
   // Variants are matched by SKU.
-  variants: z9.array(
-    z9.object({
-      sku: z9.string().trim().min(1),
-      price: z9.coerce.number().positive().optional(),
-      compareAtPrice: z9.coerce.number().positive().nullable().optional(),
-      stockQuantity: z9.coerce.number().int().min(0).optional(),
-      attributes: z9.record(z9.string(), z9.string()).optional(),
-      position: z9.coerce.number().int().min(0).optional()
+  variants: z11.array(
+    z11.object({
+      sku: z11.string().trim().min(1),
+      price: z11.coerce.number().positive().optional(),
+      compareAtPrice: z11.coerce.number().positive().nullable().optional(),
+      stockQuantity: z11.coerce.number().int().min(0).optional(),
+      attributes: z11.record(z11.string(), z11.string()).optional(),
+      position: z11.coerce.number().int().min(0).optional()
     })
   ).optional(),
-  images: z9.array(
-    z9.object({
-      id: z9.string().uuid().optional(),
-      url: z9.string().url().optional(),
-      urlName: z9.string().trim().min(1).optional(),
-      publicId: z9.string().trim().min(1).optional(),
-      type: z9.string().trim().min(1).optional(),
-      position: z9.coerce.number().int().min(0).optional(),
-      optionValueId: z9.string().optional().nullable(),
-      groupValue: z9.string().nullable().optional(),
-      isDeleted: z9.boolean().optional()
+  images: z11.array(
+    z11.object({
+      id: z11.string().uuid().optional(),
+      url: z11.string().url().optional(),
+      urlName: z11.string().trim().min(1).optional(),
+      publicId: z11.string().trim().min(1).optional(),
+      type: z11.string().trim().min(1).optional(),
+      position: z11.coerce.number().int().min(0).optional(),
+      optionValueId: z11.string().optional().nullable(),
+      groupValue: z11.string().nullable().optional(),
+      isDeleted: z11.boolean().optional()
     })
   ).optional()
 });
@@ -6379,7 +7761,7 @@ var getAllProducts2 = catchAsync(async (req, res) => {
     }
   );
   sendResponse(res, {
-    httpStatusCode: status20.OK,
+    httpStatusCode: status24.OK,
     success: true,
     message: "Products retrieved successfully",
     data: result.data,
@@ -6392,7 +7774,7 @@ var getAllProductsForAdmin = catchAsync(
       req.query
     );
     sendResponse(res, {
-      httpStatusCode: status20.OK,
+      httpStatusCode: status24.OK,
       success: true,
       message: "Products retrieved successfully",
       data: result.data,
@@ -6405,7 +7787,7 @@ var getDeletedProducts2 = catchAsync(async (req, res) => {
     req.query
   );
   sendResponse(res, {
-    httpStatusCode: status20.OK,
+    httpStatusCode: status24.OK,
     success: true,
     message: "Deleted products retrieved successfully",
     data: result.data,
@@ -6416,7 +7798,17 @@ var getProductById = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await ProductServices.getProductsById(id);
   sendResponse(res, {
-    httpStatusCode: status20.OK,
+    httpStatusCode: status24.OK,
+    success: true,
+    message: "Product retrives successfully",
+    data: result
+  });
+});
+var getProductBySlug = catchAsync(async (req, res) => {
+  const { slug } = req.params;
+  const result = await ProductServices.getProductsBySlug(slug);
+  sendResponse(res, {
+    httpStatusCode: status24.OK,
     success: true,
     message: "Product retrives successfully",
     data: result
@@ -6433,7 +7825,7 @@ var createProduct2 = catchAsync(async (req, res) => {
     rawData = JSON.parse(req.body.data);
   } catch {
     throw new AppError_default(
-      status20.BAD_REQUEST,
+      status24.BAD_REQUEST,
       '"data" must be a valid JSON string.'
     );
   }
@@ -6444,7 +7836,7 @@ var createProduct2 = catchAsync(async (req, res) => {
     const field = file.fieldname;
     if (field !== "productImages" && !field.startsWith(OPTION_IMAGE_PREFIX)) {
       throw new AppError_default(
-        status20.BAD_REQUEST,
+        status24.BAD_REQUEST,
         `Unexpected file field "${field}".`
       );
     }
@@ -6452,7 +7844,7 @@ var createProduct2 = catchAsync(async (req, res) => {
   }
   const result = await ProductServices.createProduct(payload, files);
   sendResponse(res, {
-    httpStatusCode: status20.CREATED,
+    httpStatusCode: status24.CREATED,
     success: true,
     message: "Product created successfully",
     data: result
@@ -6468,7 +7860,7 @@ var updateProduct2 = catchAsync(async (req, res) => {
     rawData = JSON.parse(req.body.data);
   } catch {
     throw new AppError_default(
-      status20.BAD_REQUEST,
+      status24.BAD_REQUEST,
       '"data" must be a valid JSON string.'
     );
   }
@@ -6479,7 +7871,7 @@ var updateProduct2 = catchAsync(async (req, res) => {
     const field = file.fieldname;
     if (field !== "productImages" && !field.startsWith(OPTION_IMAGE_PREFIX)) {
       throw new AppError_default(
-        status20.BAD_REQUEST,
+        status24.BAD_REQUEST,
         `Unexpected file field "${field}".`
       );
     }
@@ -6491,7 +7883,7 @@ var updateProduct2 = catchAsync(async (req, res) => {
     files
   );
   sendResponse(res, {
-    httpStatusCode: status20.OK,
+    httpStatusCode: status24.OK,
     success: true,
     message: "Product updated successfully",
     data: result
@@ -6501,7 +7893,7 @@ var deleteProduct2 = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await ProductServices.deleteProduct(id);
   sendResponse(res, {
-    httpStatusCode: status20.OK,
+    httpStatusCode: status24.OK,
     success: true,
     message: "Product deleted successfully",
     data: result
@@ -6511,7 +7903,7 @@ var restoreProduct2 = catchAsync(async (req, res) => {
   const { id } = req.params;
   const result = await ProductServices.restoreProduct(id);
   sendResponse(res, {
-    httpStatusCode: status20.OK,
+    httpStatusCode: status24.OK,
     success: true,
     message: "Product restored successfully",
     data: result
@@ -6522,6 +7914,7 @@ var ProductController = {
   getAllProductsForAdmin,
   getDeletedProducts: getDeletedProducts2,
   getProductById,
+  getProductBySlug,
   createProduct: createProduct2,
   updateProduct: updateProduct2,
   deleteProduct: deleteProduct2,
@@ -6529,40 +7922,119 @@ var ProductController = {
 };
 
 // src/app/modules/product/product.routes.ts
-var router9 = Router9();
-router9.get("/", ProductController.getAllProducts);
-router9.get(
+var router11 = Router11();
+router11.get("/", ProductController.getAllProducts);
+router11.get(
   "/admin/all",
   checkAuth(UserRole.ADMIN),
   ProductController.getAllProductsForAdmin
 );
-router9.get(
+router11.get(
   "/deleted",
   checkAuth(UserRole.ADMIN),
   ProductController.getDeletedProducts
 );
-router9.get("/:id", ProductController.getProductById);
-router9.post("/", upload.any(), ProductController.createProduct);
-router9.patch(
+router11.get("/slug/:slug", ProductController.getProductBySlug);
+router11.get("/:id", ProductController.getProductById);
+router11.post("/", upload.any(), ProductController.createProduct);
+router11.patch(
   "/:id",
   checkAuth(UserRole.ADMIN),
   upload.any(),
   ProductController.updateProduct
 );
-router9.patch(
+router11.patch(
   "/restore/:id",
   checkAuth(UserRole.ADMIN),
   ProductController.restoreProduct
 );
-router9.delete(
+router11.delete(
   "/:id",
   checkAuth(UserRole.ADMIN),
   ProductController.deleteProduct
 );
-var ProductRoutes = router9;
+var ProductRoutes = router11;
+
+// src/app/modules/shipping/shipping.routes.ts
+import { Router as Router12 } from "express";
+
+// src/app/modules/shipping/shipping.controller.ts
+import status26 from "http-status";
+
+// src/app/modules/shipping/shipping.service.ts
+import status25 from "http-status";
+var getShippingSettings = async () => {
+  const settings = await prisma.shippingSettings.findFirst({
+    where: { isActive: true }
+  });
+  if (!settings) {
+    throw new AppError_default(status25.NOT_FOUND, "Shipping settings not found.");
+  }
+  return settings;
+};
+var updateShippingSettings = async (payload) => {
+  const existingSettings = await prisma.shippingSettings.findFirst();
+  if (!existingSettings) {
+    return prisma.shippingSettings.create({
+      data: payload
+    });
+  }
+  return prisma.shippingSettings.update({
+    where: { id: existingSettings.id },
+    data: payload
+  });
+};
+var shippingService = {
+  getShippingSettings,
+  updateShippingSettings
+};
+
+// src/app/modules/shipping/shipping.validation.ts
+import { z as z12 } from "zod";
+var updateShippingSettingsValidation = z12.object({
+  insideDhakaFee: z12.coerce.number().min(0),
+  outsideDhakaFee: z12.coerce.number().min(0)
+});
+
+// src/app/modules/shipping/shipping.controller.ts
+var getShippingSettings2 = catchAsync(async (req, res) => {
+  const result = await shippingService.getShippingSettings();
+  sendResponse(res, {
+    httpStatusCode: status26.OK,
+    success: true,
+    message: "Shipping settings fetched successfully.",
+    data: result
+  });
+});
+var updateShippingSettings2 = catchAsync(
+  async (req, res) => {
+    const payload = updateShippingSettingsValidation.parse(req.body);
+    const result = await shippingService.updateShippingSettings(payload);
+    sendResponse(res, {
+      httpStatusCode: status26.CREATED,
+      success: true,
+      message: "Shipping settings updated successfully.",
+      data: result
+    });
+  }
+);
+var shippingController = {
+  getShippingSettings: getShippingSettings2,
+  updateShippingSettings: updateShippingSettings2
+};
+
+// src/app/modules/shipping/shipping.routes.ts
+var router12 = Router12();
+router12.get("/", shippingController.getShippingSettings);
+router12.patch(
+  "/",
+  checkAuth(UserRole.ADMIN),
+  shippingController.updateShippingSettings
+);
+var shippingRoutes = router12;
 
 // src/app/routes/index.ts
-var routes = Router10();
+var routes = Router13();
 var moduleRoutes = [
   {
     path: "/address",
@@ -6585,8 +8057,16 @@ var moduleRoutes = [
     route: CollectionRoutes
   },
   {
+    path: "/coupons",
+    route: CouponsRoutes
+  },
+  {
     path: "/brands",
     route: BrandRoutes
+  },
+  {
+    path: "/banners",
+    route: BannerRoutes
   },
   {
     path: "/product",
@@ -6599,6 +8079,10 @@ var moduleRoutes = [
   {
     path: "/orders",
     route: OrdersRoutes
+  },
+  {
+    path: "/shipping",
+    route: shippingRoutes
   }
 ];
 moduleRoutes.forEach((route) => routes.use(route.path, route.route));
